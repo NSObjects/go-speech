@@ -241,9 +241,7 @@ func (s *Stream) Recv(ctx context.Context) (asr.Event, error) {
 				continue
 			}
 			if sentence.SentenceEnd {
-				if sentence.Text == "" {
-					continue
-				}
+				// Preserve explicit empty finals and their optional segment metadata.
 				return s.sentenceEvent(asr.EventFinal, sentence), nil
 			}
 			if sentence.Text != "" {
