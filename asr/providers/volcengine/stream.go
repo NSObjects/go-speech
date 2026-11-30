@@ -44,6 +44,7 @@ type Stream struct {
 	pendingText    string              // readMu: latest unconfirmed utterance
 	confirmedText  strings.Builder              // readMu: concatenated confirmed segments
 	lastFinalText  string              // readMu: most recent confirmed utterance
+	lastUntimedFinal string // readMu: consecutive Single-mode replay key
 	finalSeen      map[string]struct{} // readMu
 	finalMetadata  map[string]finalMetadata // readMu; detailed timed finals only
 }
@@ -95,6 +96,7 @@ func (s *Stream) releaseReadState() {
 	s.pendingText = ""
 	s.pendingDetails = nil
 	s.finalSeen = nil
+	s.lastUntimedFinal = ""
 	s.finalMetadata = nil
 	if !s.finished || s.terminalFailure() != nil || len(s.queue) == 0 {
 		s.queue = nil
@@ -324,7 +326,15 @@ func (s *Stream) addEvents(results []recognition, last bool) {
 			if u.Start != 0 || u.End != 0 {
 				key = fmt.Sprintf("time:%d:%d", u.Start, u.End)
 			}
-			if _, alreadyEmitted := s.finalSeen[key]; alreadyEmitted {
+			_, alreadyEmitted := s.finalSeen[key]
+			singleUntimed := s.resultType == ResultSingle && u.Start == 0 && u.End == 0
+			if singleUntimed {
+				// Single mode reports the current utterance, not the full history.
+				// Only suppress a consecutive identical untimed final. An intervening
+				// confirmed segment establishes a new position in the stream.
+				alreadyEmitted = key == s.lastUntimedFinal
+			}
+			if alreadyEmitted {
 				if s.details {
 					s.updateFinalMetadata(key, u)
 				}
@@ -335,7 +345,12 @@ func (s *Stream) addEvents(results []recognition, last bool) {
 			// must not discard a newer partial in this response.
 			partial = ""
 			partialDetails = nil
-			s.finalSeen[key] = struct{}{}
+			if singleUntimed {
+				s.lastUntimedFinal = key
+			} else {
+				s.lastUntimedFinal = ""
+				s.finalSeen[key] = struct{}{}
+			}
 			e := asr.Event{Type: asr.EventFinal, Text: u.Text}
 			if s.details {
 				e.Utterance = u.metadata()
