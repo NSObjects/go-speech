@@ -22,6 +22,7 @@ type Options struct {
 	ShowVolume             *bool
 	EnableLID              *bool
 	EnableGenderDetection  *bool
+	EnableAgeDetection     *bool
 	EnableSpeakerInfo      *bool
 	EnableAccelerateText   *bool
 	AccelerateScore        *int
@@ -88,6 +89,7 @@ func (c Config) applyOptions(o asr.Options, req map[string]any) (string, bool, e
 		"enable_emotion_detection": native.EnableEmotionDetection,
 		"show_speech_rate": native.ShowSpeechRate, "show_volume": native.ShowVolume,
 		"enable_lid": native.EnableLID, "enable_gender_detection": native.EnableGenderDetection,
+		"enable_age_detection": native.EnableAgeDetection,
 		"enable_speaker_info": native.EnableSpeakerInfo,
 		"enable_accelerate_text": native.EnableAccelerateText,
 	} {
@@ -122,6 +124,6 @@ func (c Config) applyOptions(o asr.Options, req map[string]any) (string, bool, e
 	details := o.UtteranceDetails || enabled(native.EnableEmotionDetection) ||
 		enabled(native.ShowSpeechRate) || enabled(native.ShowVolume) ||
 		enabled(native.EnableLID) || enabled(native.EnableGenderDetection) ||
-		enabled(native.EnableSpeakerInfo)
+		enabled(native.EnableSpeakerInfo) || enabled(native.EnableAgeDetection)
 	return resultType, details, nil
 }

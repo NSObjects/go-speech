@@ -16,7 +16,9 @@ type UtteranceDetails struct {
 	GenderLabel   string
 	// SpeakerLabel preserves the native string even if it is not numeric.
 	SpeakerLabel string
-	Additions     map[string]json.RawMessage
+	// EstimatedAge is the provider estimate in years, not verified age.
+	EstimatedAge *float64
+	Additions    map[string]json.RawMessage
 }
 
 type timedWord struct {
@@ -80,6 +82,7 @@ func (u utterance) metadata() *asr.Utterance {
 			LanguageLabel: rawString(u.Additions["lid_lang"]),
 			GenderLabel:   rawString(u.Additions["gender"]),
 			SpeakerLabel:  label,
+			EstimatedAge:  rawNumber(u.Additions["age"]),
 			Additions:     u.Additions,
 		}
 	}

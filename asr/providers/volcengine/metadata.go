@@ -96,6 +96,7 @@ func cloneUtterance(u *asr.Utterance) *asr.Utterance {
 		out.Words[i].EndTime = clonePointer(u.Words[i].EndTime)
 	}
 	if native, ok := u.Provider.(UtteranceDetails); ok {
+		native.EstimatedAge = clonePointer(native.EstimatedAge)
 		if native.Additions != nil {
 			details := make(map[string]json.RawMessage, len(native.Additions))
 			for k, v := range native.Additions {
