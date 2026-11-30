@@ -6,6 +6,8 @@ import (
 	"sort"
 	"strings"
 	"sync"
+
+	"github.com/NSObjects/go-speech/internal/nilutil"
 )
 
 var (
@@ -34,7 +36,9 @@ func NewRegistry() *Registry {
 // Register adds a provider under a caller-chosen unique name.
 func (r *Registry) Register(name string, provider Provider) error {
 	if r == nil || strings.TrimSpace(name) == "" || name != strings.TrimSpace(name) ||
-		(provider.Batch == nil && provider.Stream == nil) {
+		(provider.Batch == nil && provider.Stream == nil) ||
+		(provider.Batch != nil && nilutil.IsNil(provider.Batch)) ||
+		(provider.Stream != nil && nilutil.IsNil(provider.Stream)) {
 		return ErrInvalidProvider
 	}
 	r.mu.Lock()
