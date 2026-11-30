@@ -54,6 +54,13 @@ func (c *Client) features() capability.Features {
 		return nil
 	}
 	para := f == familyParaformer
+	hotwords := []capability.Parameter{{Field: "Options.Provider.VocabularyID", Kind: capability.String}}
+	if f.supportsQwenControls() {
+		hotwords = append(hotwords,
+			capability.Parameter{Field: "Options.Provider.Vocabulary", Kind: capability.Object},
+			capability.Parameter{Field: "Hints", Kind: capability.List},
+		)
+	}
 	return capability.Features{
 		asr.FeatureEmotion: {Status: capability.FromBool(c.cfg.Model == ModelParaformerRealtime8K), Parameters: []capability.Parameter{{Field: "Options.UtteranceDetails", Kind: capability.Bool}}, Notes: "Final sentences only; disable semantic segmentation."},
 		asr.FeatureSpeechRate: {Status: capability.Unsupported},
@@ -68,7 +75,7 @@ func (c *Client) features() capability.Features {
 		asr.FeatureDynamicContext: {Status: capability.FromBool(f.supportsDynamicContext()), Notes: "Use aliyun.ContextUpdater.UpdateContext before CloseSend."},
 		asr.FeatureUsage: {Status: capability.Supported, Notes: "Provider cumulative usage when returned. Qwen 3.1 includes token counters; other models may return duration only."},
 		asr.FeatureImageContext: {Status: capability.Unsupported},
-		asr.FeatureHotwords: {Status: capability.Supported, Parameters: []capability.Parameter{{Field: "Options.Provider.VocabularyID", Kind: capability.String}, {Field: "Options.Provider.Vocabulary", Kind: capability.Object}}, Notes: "Instant vocabulary and Hints require Qwen Audio; other models use VocabularyID."},
+		asr.FeatureHotwords: {Status: capability.Supported, Parameters: hotwords, Notes: "Instant vocabulary and Hints require Qwen Audio; other models use VocabularyID."},
 		asr.FeaturePunctuation: {Status: capability.FromBool(para), Parameters: []capability.Parameter{{Field: "Options.Punctuation", Kind: capability.Bool}}},
 		asr.FeatureTextNormalization: {Status: capability.FromBool(para), Parameters: []capability.Parameter{{Field: "Options.TextNormalization", Kind: capability.Bool}}},
 		asr.FeatureDisfluencyRemoval: {Status: capability.FromBool(f.supportsDisfluency()), Parameters: []capability.Parameter{{Field: "Options.DisfluencyRemoval", Kind: capability.Bool}}},
