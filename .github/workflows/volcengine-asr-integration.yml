@@ -64,15 +64,7 @@ jobs:
       - name: Native WAV and MP3 short-audio recognition
         env:
           VOLCENGINE_TEST_NATIVE_DIR: ${{ runner.temp }}/volcengine-native
-        run: go test -tags=integration -run '^TestVolcengineLiveNativeShortFormats
-        run: go test -tags=integration -run '^TestVolcengineLiveShortRecognize$' -count=1 -v -timeout 2m ./asr/providers/volcengine
-
-      - name: Real Volcengine PCM and Ogg Opus API, Final and stable EOF
-        run: |
-          go test -tags=integration \
-            -run '^(TestVolcengineLiveASR|TestVolcengineLiveOggOpus)$' \
-            -count=1 -v -timeout 3m ./asr/providers/volcengine
- -count=1 -v -timeout 3m ./asr/providers/volcengine
+        run: go test -tags=integration -run '^TestVolcengineLiveNativeShortFormats$' -count=1 -v -timeout 3m ./asr/providers/volcengine
 
       - name: Short-audio Recognize (complete PCM input and final text)
         run: go test -tags=integration -run '^TestVolcengineLiveShortRecognize$' -count=1 -v -timeout 2m ./asr/providers/volcengine
