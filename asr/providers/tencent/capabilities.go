@@ -2,6 +2,7 @@ package tencent
 
 import (
 	"net/url"
+	"time"
 
 	"github.com/NSObjects/go-speech/asr"
 	"github.com/NSObjects/go-speech/audio"
@@ -82,7 +83,18 @@ func (c *Client) features() capability.Features {
 	if supportsEmotion(engine) {
 		emotion = capability.Unknown
 	}
+	// Reuse local validation to keep model-specific segmentation claims in sync.
+	vadSilence := validateSegmentation(Config{EngineModel: engine, NeedVAD: true, VADSilenceTime: 500 * time.Millisecond}) == nil
+	maxSpeak := validateSegmentation(Config{EngineModel: engine, MaxSpeakTime: 5 * time.Second}) == nil
 	return capability.Features{
+		"need_vad": {Status: capability.Supported, Parameters: []capability.Parameter{{Field: "Options.Provider.NeedVAD", Kind: capability.Bool}}},
+		"vad_silence_time": {Status: capability.FromBool(vadSilence), Parameters: []capability.Parameter{{Field: "Options.Provider.VADSilenceTime", Kind: capability.Integer, Unit: "ms", Range: &capability.NumericRange{Min: 500, Max: 2000}}}, Notes: "Requires NeedVAD; whole milliseconds as time.Duration; zero uses service default."},
+		"max_speak_time": {Status: capability.FromBool(maxSpeak), Parameters: []capability.Parameter{{Field: "Options.Provider.MaxSpeakTime", Kind: capability.Integer, Unit: "ms", Range: &capability.NumericRange{Min: 5000, Max: 90000}}}, Notes: "Whole milliseconds as time.Duration; zero uses service default."},
+		"customization_id": {Status: capability.Supported, Parameters: []capability.Parameter{{Field: "Options.Provider.CustomizationID", Kind: capability.String}}, Notes: "Native request mapping; remote model and table entitlement not verified."},
+		"replace_text_id": {Status: capability.Supported, Parameters: []capability.Parameter{{Field: "Options.Provider.ReplaceTextID", Kind: capability.String}}, Notes: "Native request mapping; remote model and table entitlement not verified."},
+		"return_empty_results": {Status: capability.FromBool(!isV2Engine(engine)), Parameters: []capability.Parameter{{Field: "Options.Provider.ReturnEmptyResults", Kind: capability.Bool}}, Notes: "Legacy result layout only; inverse of filter_empty_result."},
+		"domain": {Status: capability.Supported, Parameters: []capability.Parameter{{Field: "Options.Provider.Domain", Kind: capability.Integer, IntValues: []int{0, 1, 2, 3}}}, Notes: "Native request mapping; remote model acceptance not verified."},
+		"sentence_strategy": {Status: capability.FromBool(isV2Engine(engine)), Parameters: []capability.Parameter{{Field: "Options.Provider.SentenceStrategy", Kind: capability.Integer, IntValues: []int{0, 1}}}},
 		asr.FeatureEmotion: {Status: emotion, Parameters: []capability.Parameter{{Field: "Options.Provider.EmotionRecognition", Kind: capability.Integer, IntValues: []int{0, 1, 2}}}, Notes: "Billable; requires NeedVAD. Real probes on all documented engines returned error 4001; account/service availability unverified. Response schema is undocumented; raw result preserved."},
 		asr.FeatureSpeechRate: {Status: capability.Unsupported},
 		asr.FeatureVolume: {Status: capability.Unsupported},
@@ -94,7 +106,7 @@ func (c *Client) features() capability.Features {
 		asr.FeatureSegmentTimestamps: {Status: capability.Supported, Parameters: []capability.Parameter{{Field: "Options.UtteranceDetails", Kind: capability.Bool}}},
 		asr.FeatureContext: {Status: capability.Unsupported},
 		asr.FeatureImageContext: {Status: capability.Unsupported},
-		asr.FeatureHotwords: {Status: capability.Supported, Parameters: []capability.Parameter{{Field: "Options.Provider.HotwordID", Kind: capability.String}, {Field: "Options.Provider.Hotwords", Kind: capability.List}}, Notes: "HotwordID and temporary hotwords are mutually exclusive."},
+		asr.FeatureHotwords: {Status: capability.Supported, Parameters: []capability.Parameter{{Field: "Hints", Kind: capability.List}, {Field: "Options.Provider.HotwordID", Kind: capability.String}, {Field: "Options.Provider.Hotwords", Kind: capability.List}}, Notes: "HotwordID and temporary hotwords are mutually exclusive."},
 		asr.FeaturePunctuation: {Status: capability.Unsupported, Notes: "Use the narrower native filter_punctuation feature."},
 		"filter_punctuation": {Status: capability.FromBool(!isV2Engine(engine) && isMandarinEngine(engine)), Parameters: []capability.Parameter{{Field: "Options.Provider.FilterPunctuation", Kind: capability.Bool}}, Notes: "Sentence-final full stop only."},
 		asr.FeatureTextNormalization: {Status: capability.Unsupported, Notes: "Use the narrower native convert_numbers feature."},
