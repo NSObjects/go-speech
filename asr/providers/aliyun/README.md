@@ -16,9 +16,15 @@ sample rate and mono-channel constraints. Ogg encapsulation is required for
 Opus/Speex. See [audio format guide](../../../docs/AUDIO.md) for decoding and
 re-sampling limitations.
 
-The adapter uses a separate WebSocket connection per task. Connection pooling and
-cross-task reuse are **not implemented yet**. Input chunks must already be encoded
-to match `asr.Config.Format`; the adapter does not resample or transcode.
+By default the adapter uses a separate WebSocket connection per task. Set
+`Config.Pool` to enable serial WebSocket connection reuse. Input chunks must
+already be encoded to match `asr.Config.Format`; the adapter does not resample
+or transcode.
+
+Automatic live CI exercises PCM recognition on all five models and native
+short-audio recognition on Fun-ASR for WAV, MP3, AAC (ADTS), Ogg Opus, Ogg Speex
+and AMR-NB (storage format). This verifies those tested combinations, not every
+format/rate combination on every model.
 
 ## Usage
 
@@ -39,8 +45,7 @@ defer s.Close()
 ```
 
 For Qwen-Audio 3.1 Message, set `IntermediateResults: true` to receive partial
-transcripts; it defaults to final results only. For children's conversations,
-leave `DisfluencyRemoval` disabled by default to preserve the original speech.
+transcripts; it defaults to final results only. Set `DisfluencyRemoval` when disfluency removal is desired on a supported model.
 
 The default endpoint is the China DashScope service. Set `Endpoint` to the corresponding regional or workspace-specific URL when needed. Keys stay on the backend.
 Use `DASHSCOPE_API_KEY` from the environment; never commit credentials.
@@ -51,7 +56,7 @@ See [official realtime ASR guide](https://help.aliyun.com/zh/model-studio/real-t
 
 Set `asr.Config.Options.Provider` to `aliyun.Options` for request-local overrides of constructor settings, multiple language hints, supported VAD controls, and initial dialogue context. Model-specific validation rejects unsupported explicit flags. Qwen Streaming and Fun-ASR support sensitive-word filters; Paraformer supports semantic segmentation, punctuation and ITN. Qwen Message and Paraformer support disfluency removal. Qwen Message supports intermediate results and dynamic context via the optional aliyun.ContextUpdater interface. Initial and dynamic context are limited to five messages per role and 400 characters per turn; no SDK truncation or automatic context management.
 
-Set `asr.Config.Options.UtteranceDetails` to obtain sentence/word timing via `Event.Utterance` or `Result.Utterances`. Native sentence IDs, word punctuation and stability flags are preserved. Paraformer 8k v2 may return emotion and confidence in final sentences with semantic segmentation disabled; no synthetic labels are generated. Live API validation remains a follow-up.
+Set `asr.Config.Options.UtteranceDetails` to obtain sentence/word timing via `Event.Utterance` or `Result.Utterances`. Native sentence IDs, word punctuation and stability flags are preserved. Positive sentence IDs also populate the session-local `Utterance.ID`. Explicit empty-text final segments are retained. Paraformer 8k v2 may return emotion and confidence in final sentences with semantic segmentation disabled; no synthetic labels are generated. The live fixture does not guarantee an emotion label will be returned.
 
 LanguageHints accepts up to four codes on Qwen-Audio 3.1 and one on Fun-ASR Realtime. On Qwen Message, language hints affect final results only. Excess hints are rejected locally instead of being silently ignored by the service.
 
