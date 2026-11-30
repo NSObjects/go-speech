@@ -53,6 +53,8 @@ Set `asr.Config.Options.Provider` to `aliyun.Options` for request-local override
 
 Set `asr.Config.Options.UtteranceDetails` to obtain sentence/word timing via `Event.Utterance` or `Result.Utterances`. Native sentence IDs, word punctuation and stability flags are preserved. Paraformer 8k v2 may return emotion and confidence in final sentences with semantic segmentation disabled; no synthetic labels are generated. Live API validation remains a follow-up.
 
+LanguageHints accepts up to four codes on Qwen-Audio 3.1 and one on Fun-ASR Realtime. On Qwen Message, language hints affect final results only. Excess hints are rejected locally instead of being silently ignored by the service.
+
 ## Dynamic context and usage
 
 For Qwen-Audio-ASR-Message, call `stream.(aliyun.ContextUpdater).UpdateContext(ctx, messages)` after OpenStream and before CloseSend. This sends a native continue-task command, serialized with audio writes. Other models return CodeUnsupported; invalid or empty context is rejected without consuming audio. A successful command write is not a server acknowledgment. The SDK does not append to, remember, or replay conversation history.
