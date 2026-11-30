@@ -2,6 +2,7 @@ package aliyun
 
 import (
 	"math"
+	"strconv"
 	"time"
 
 	"github.com/NSObjects/go-speech/asr"
@@ -45,6 +46,9 @@ func (s *Stream) sentenceEvent(kind asr.EventType, sentence responseSentence) as
 	u := &asr.Utterance{
 		Text: sentence.Text, Definite: sentence.SentenceEnd,
 		StartTime: milliseconds(sentence.BeginTime), EndTime: milliseconds(sentence.EndTime),
+	}
+	if id := sentence.SentenceID; id != nil && *id > 0 {
+		u.ID = strconv.FormatInt(*id, 10)
 	}
 	d := UtteranceDetails{SentenceID: sentence.SentenceID}
 	if sentence.SentenceEnd {
