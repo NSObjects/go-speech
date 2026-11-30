@@ -40,6 +40,9 @@ type Stream struct {
 	readIdleTimeout time.Duration // immutable after OpenStream handshake
 	details         bool          // immutable
 	returnEmpty     bool          // immutable
+	// Final speaker snapshots are retained only for detailed V2 results.
+	finalSpeakers map[int]sentence // readMu
+
 	metadataMu      sync.Mutex
 	speakerContext  string
 }
@@ -87,6 +90,7 @@ func (s *Stream) closeTransport() {
 // contain events the caller has not received; preserve that backlog.
 func (s *Stream) releaseReadState() {
 	s.finalSeen = nil
+	s.finalSpeakers = nil
 	if !s.finished || s.terminalFailure() != nil || len(s.queue) == 0 {
 		s.queue = nil
 	}
@@ -581,12 +585,7 @@ func (s *Stream) Recv(ctx context.Context) (asr.Event, error) {
 						s.queue = append(s.queue, s.sentenceEvent(asr.EventPartial, sentence))
 					}
 				case 1:
-					if _, already := s.finalSeen[sentence.ID]; !already {
-						s.finalSeen[sentence.ID] = struct{}{}
-						if sentence.Text != "" {
-							s.queue = append(s.queue, s.sentenceEvent(asr.EventFinal, sentence))
-						}
-					}
+					s.appendSentenceFinal(sentence)
 				default:
 					return asr.Event{}, s.fail(protocolError("unknown sentence_type"))
 				}
