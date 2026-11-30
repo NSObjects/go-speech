@@ -19,7 +19,7 @@ jobs:
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
-    timeout-minutes: 5
+    timeout-minutes: 10
     env:
       VOLCENGINE_API_KEY: ${{ secrets.VOLCENGINE_API_KEY }}
       VOLCENGINE_RESOURCE_ID: ${{ vars.VOLCENGINE_RESOURCE_ID }}
@@ -56,6 +56,24 @@ jobs:
           test -s "$VOLCENGINE_OGG_OPUS_FILE"
           ffprobe -v error -show_entries stream=codec_name -of default=noprint_wrappers=1 \
             "$VOLCENGINE_OGG_OPUS_FILE" | grep 'codec_name=opus'
+      - name: Generate native WAV and MP3 fixtures
+        run: |
+          mkdir -p "$RUNNER_TEMP/volcengine-native"
+          ffmpeg -hide_banner -loglevel error -y -f s16le -ar 16000 -ac 1 -i "$VOLCENGINE_TEST_PCM_FILE" -c:a pcm_s16le "$RUNNER_TEMP/volcengine-native/speech.wav"
+          ffmpeg -hide_banner -loglevel error -y -f s16le -ar 16000 -ac 1 -i "$VOLCENGINE_TEST_PCM_FILE" -c:a libmp3lame -b:a 32k "$RUNNER_TEMP/volcengine-native/speech.mp3"
+      - name: Native WAV and MP3 short-audio recognition
+        env:
+          VOLCENGINE_TEST_NATIVE_DIR: ${{ runner.temp }}/volcengine-native
+        run: go test -tags=integration -run '^TestVolcengineLiveNativeShortFormats
+        run: go test -tags=integration -run '^TestVolcengineLiveShortRecognize$' -count=1 -v -timeout 2m ./asr/providers/volcengine
+
+      - name: Real Volcengine PCM and Ogg Opus API, Final and stable EOF
+        run: |
+          go test -tags=integration \
+            -run '^(TestVolcengineLiveASR|TestVolcengineLiveOggOpus)$' \
+            -count=1 -v -timeout 3m ./asr/providers/volcengine
+ -count=1 -v -timeout 3m ./asr/providers/volcengine
+
       - name: Short-audio Recognize (complete PCM input and final text)
         run: go test -tags=integration -run '^TestVolcengineLiveShortRecognize$' -count=1 -v -timeout 2m ./asr/providers/volcengine
 
