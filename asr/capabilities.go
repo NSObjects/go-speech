@@ -43,6 +43,7 @@ const (
 	FeatureVolume               = "volume"
 	FeatureLanguageDetection    = "language_detection"
 	FeatureGenderDetection      = "gender_detection"
+	FeatureAgeDetection         = "age_detection"
 	FeatureSpeakerDiarization   = "speaker_diarization"
 	FeatureSpeakerContext       = "speaker_context"
 	FeatureWordTimestamps       = "word_timestamps"
