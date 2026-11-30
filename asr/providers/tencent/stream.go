@@ -292,6 +292,8 @@ type segment struct {
 	EndTime   *int64         `json:"end_time"`
 	Words     []responseWord `json:"word_list"`
 	raw       json.RawMessage
+
+	indexPresent bool
 }
 
 // Tencent large-model 2.0 WebSocket V2 returns a sentence_list, while
@@ -307,6 +309,42 @@ type sentence struct {
 	SpeakerID *int   `json:"speaker_id"`
 	StartTime *int64 `json:"start_time"`
 	EndTime   *int64 `json:"end_time"`
+
+	idPresent bool
+}
+
+func (r *segment) UnmarshalJSON(data []byte) error {
+	type alias segment
+	var wire struct {
+		*alias
+		Index *int `json:"index"`
+	}
+	wire.alias = (*alias)(r)
+	if err := json.Unmarshal(data, &wire); err != nil {
+		return err
+	}
+	r.indexPresent = wire.Index != nil && *wire.Index >= 0
+	if wire.Index != nil {
+		r.Index = *wire.Index
+	}
+	return nil
+}
+
+func (r *sentence) UnmarshalJSON(data []byte) error {
+	type alias sentence
+	var wire struct {
+		*alias
+		ID *int `json:"sentence_id"`
+	}
+	wire.alias = (*alias)(r)
+	if err := json.Unmarshal(data, &wire); err != nil {
+		return err
+	}
+	r.idPresent = wire.ID != nil && *wire.ID >= 0
+	if wire.ID != nil {
+		r.ID = *wire.ID
+	}
+	return nil
 }
 
 func decodeResponse(raw []byte, expectedID string, details bool) (response, error) {
@@ -354,6 +392,16 @@ func decodeResponse(raw []byte, expectedID string, details bool) (response, erro
 	}
 	if result.Final != 0 && result.Final != 1 {
 		return result, protocolError("invalid final flag")
+	}
+	if result.Result != nil && !result.Result.indexPresent {
+		return result, protocolError("missing or invalid result index")
+	}
+	if result.Sentences != nil {
+		for _, sentence := range result.Sentences.SentenceList {
+			if !sentence.idPresent {
+				return result, protocolError("missing or invalid sentence_id")
+			}
+		}
 	}
 	return result, nil
 }
