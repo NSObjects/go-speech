@@ -3,6 +3,7 @@ package tencent
 import (
 	"encoding/json"
 	"math"
+	"strconv"
 	"time"
 
 	"github.com/NSObjects/go-speech/asr"
@@ -69,6 +70,7 @@ func (s *Stream) segmentEvent(kind asr.EventType, r *segment) asr.Event {
 		return e
 	}
 	u := &asr.Utterance{
+		ID: strconv.Itoa(r.Index),
 		Text: r.Text, Definite: kind == asr.EventFinal,
 		StartTime: milliseconds(r.StartTime), EndTime: milliseconds(r.EndTime),
 	}
@@ -86,6 +88,7 @@ func (s *Stream) sentenceEvent(kind asr.EventType, r sentence) asr.Event {
 	e := asr.Event{Type: kind, Text: r.Text, SpeakerID: r.SpeakerID}
 	if s.details {
 		e.Utterance = &asr.Utterance{
+			ID: strconv.Itoa(r.ID),
 			Text: r.Text, Definite: kind == asr.EventFinal, SpeakerID: r.SpeakerID,
 			StartTime: milliseconds(r.StartTime), EndTime: milliseconds(r.EndTime),
 			Provider: UtteranceDetails{Index: r.ID, SpeakerID: r.SpeakerID},
