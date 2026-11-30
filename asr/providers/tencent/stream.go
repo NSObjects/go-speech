@@ -171,6 +171,9 @@ func (s *Stream) transportError(ctx context.Context, operation string, err error
 	if s.closed() {
 		return asr.ErrStreamClosed
 	}
+	if errors.Is(err, websocket.ErrReadLimit) {
+		return &speecherr.Error{Code: speecherr.CodeProtocol, Provider: "tencent", Operation: operation, Err: err}
+	}
 	code := speecherr.CodeUnavailable
 	if errors.As(err, &network) && network.Timeout() {
 		code = speecherr.CodeTimeout
