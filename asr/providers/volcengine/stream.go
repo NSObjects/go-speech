@@ -302,7 +302,7 @@ func (s *Stream) addEvents(results []recognition, last bool) {
 			fallback = r.Text
 		}
 		for _, u := range r.Utterances {
-			if u.Text == "" {
+			if u.Text == "" && !u.Definite {
 				continue
 			}
 			if !u.Definite {
@@ -346,7 +346,9 @@ func (s *Stream) addEvents(results []recognition, last bool) {
 			if s.resultType == ResultFull {
 				s.confirmedText.WriteString(u.Text)
 			}
-			s.lastFinalText = u.Text
+			if u.Text != "" {
+				s.lastFinalText = u.Text
+			}
 			s.pendingText = ""
 			s.pendingDetails = nil
 		}
