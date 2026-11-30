@@ -101,7 +101,11 @@ jobs:
           ffmpeg -hide_banner -loglevel error -y -f s16le -ar 16000 -ac 1 -i "$ASR_TEST_PCM_FILE" -c:a pcm_s16le "${RUNNER_TEMP}/aliyun-native/speech.wav"
           ffmpeg -hide_banner -loglevel error -y -f s16le -ar 16000 -ac 1 -i "$ASR_TEST_PCM_FILE" -c:a libmp3lame -b:a 32k "${RUNNER_TEMP}/aliyun-native/speech.mp3"
           ffmpeg -hide_banner -loglevel error -y -f s16le -ar 16000 -ac 1 -i "$ASR_TEST_PCM_FILE" -c:a aac -profile:a aac_low -b:a 32k -f adts "${RUNNER_TEMP}/aliyun-native/speech.aac"
-      - name: Live native short-audio WAV MP3 AAC and Ogg Opus
+          ffmpeg -hide_banner -loglevel error -y -f s16le -ar 16000 -ac 1 -i "$ASR_TEST_PCM_FILE" -c:a libspeex -b:a 24k -f ogg "${RUNNER_TEMP}/aliyun-native/speech.spx"
+          ffmpeg -hide_banner -loglevel error -y -f s16le -ar 16000 -ac 1 -i "$ASR_TEST_PCM_FILE" -ar 8000 -c:a pcm_s16le -f s16le "${RUNNER_TEMP}/aliyun-native/speech-8k.pcm"
+          cc -O2 -Wall -Wextra -Werror ci/encode_amrnb_fixture.c -lopencore-amrnb -o "${RUNNER_TEMP}/encode-amrnb-fixture"
+          "${RUNNER_TEMP}/encode-amrnb-fixture" "${RUNNER_TEMP}/aliyun-native/speech-8k.pcm" "${RUNNER_TEMP}/aliyun-native/speech.amr"
+      - name: Live native short-audio WAV MP3 AAC Ogg Opus Speex and AMR-NB
         if: matrix.model == 'fun-asr-realtime'
         env:
           ASR_TEST_NATIVE_DIR: ${{ runner.temp }}/aliyun-native

@@ -42,6 +42,8 @@ func TestAliyunLiveNativeShortFormats(t *testing.T) {
 		{audio.EncodingMP3, filepath.Join(dir, "speech.mp3"), 16000},
 		{audio.EncodingAAC, filepath.Join(dir, "speech.aac"), 16000},
 		{audio.EncodingOpus, opusPath, 48000},
+		{audio.EncodingSpeex, filepath.Join(dir, "speech.spx"), 16000},
+		{audio.EncodingAMR, filepath.Join(dir, "speech.amr"), 8000},
 	} {
 		t.Run(string(tc.encoding), func(t *testing.T) {
 			raw, err := os.ReadFile(tc.path)
