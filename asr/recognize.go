@@ -56,12 +56,22 @@ func RecognizeStream(ctx context.Context, client StreamRecognizer, input audio.B
 			}
 			pcmBytes = len(decoded.Data)
 		}
+		// Bound frame arithmetic before multiplying caller-supplied integers.
+		// A nonempty PCM payload cannot contain a frame larger than itself.
+		if input.Format.Channels > pcmBytes/2 {
+			return Result{}, fmt.Errorf("%w: incomplete PCM frame", ErrInvalidShortAudio)
+		}
 		frameBytes := input.Format.Channels * 2
+		// Cap the chunk calculation at the actual input size. Avoid overflow
+		// even for structurally valid but unrealistic sample-rate metadata.
+		if input.Format.SampleRate > int(^uint(0)>>1)/frameBytes {
+			return Result{}, fmt.Errorf("%w: PCM frame rate overflows", ErrInvalidShortAudio)
+		}
 		if pcmBytes%frameBytes != 0 {
 			return Result{}, fmt.Errorf("%w: incomplete PCM frame", ErrInvalidShortAudio)
 		}
 		frameCount := pcmBytes / frameBytes
-		if int64(frameCount) > int64(input.Format.SampleRate)*int64(maxShortAudioDuration/time.Second) {
+		if (frameCount-1)/int(maxShortAudioDuration/time.Second) >= input.Format.SampleRate {
 			return Result{}, fmt.Errorf("%w: PCM exceeds 60 seconds", ErrInvalidShortAudio)
 		}
 		chunkSize = input.Format.SampleRate * frameBytes / 25 // 40 ms PCM frames
