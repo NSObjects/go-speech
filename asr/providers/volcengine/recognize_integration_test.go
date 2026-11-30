@@ -37,6 +37,7 @@ func TestVolcengineLiveShortRecognize(t *testing.T) {
 		Data: raw, Format: audio.Format{Encoding: audio.EncodingPCM16LE, SampleRate: 16000, Channels: 1},
 	}, asr.Config{Options: asr.Options{UtteranceDetails: true, Provider: Options{
 		EnableNonStream: &on, ShowSpeechRate: &on, ShowVolume: &on, EnableEmotionDetection: &on, EnableAgeDetection: &on,
+		EnableLID: &on, EnableGenderDetection: &on, EnableSpeakerInfo: &on,
 	}}})
 	if err != nil {
 		t.Fatal(err)
@@ -50,6 +51,7 @@ func TestVolcengineLiveShortRecognize(t *testing.T) {
 		verifyTimedUtterances(t, result.Utterances, true)
 	}
 	rate, volume, emotion, age := 0, 0, 0, 0
+	language, gender, speaker := 0, 0, 0
 	for _, u := range result.Utterances {
 		if u.SpeechRate != nil && *u.SpeechRate > 0 {
 			rate++
@@ -60,14 +62,26 @@ func TestVolcengineLiveShortRecognize(t *testing.T) {
 		if u.Emotion != "" {
 			emotion++
 		}
-		if d, ok := u.Provider.(UtteranceDetails); ok && d.EstimatedAge != nil {
-			age++
+		if d, ok := u.Provider.(UtteranceDetails); ok {
+			if d.EstimatedAge != nil {
+				age++
+			}
+			if d.LanguageLabel != "" {
+				language++
+			}
+			if d.GenderLabel != "" {
+				gender++
+			}
+			if d.SpeakerLabel != "" {
+				speaker++
+			}
 		}
 	}
 	if rate == 0 || volume == 0 || emotion == 0 {
 		t.Fatalf("requested perception metadata missing: speech_rate=%d volume=%d emotion=%d", rate, volume, emotion)
 	}
 	t.Logf("Volcengine short Recognize chars=%d speech_rate=%d volume=%d emotion=%d age_labels=%d", len([]rune(result.Text)), rate, volume, emotion, age)
+	t.Logf("Volcengine perception labels: language=%d gender=%d speaker=%d", language, gender, speaker)
 	if age == 0 {
 		t.Log("provider did not return an age estimate for this fixture")
 	}
