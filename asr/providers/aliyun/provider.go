@@ -24,6 +24,10 @@ import (
 
 const DefaultEndpoint = "wss://dashscope.aliyuncs.com/api-ws/v1/inference"
 
+// Bound incoming WebSocket messages, including the initial task response.
+// This is an SDK safety limit, not a provider-advertised maximum.
+const maxResponseMessageBytes = 4 << 20
+
 const (
 	defaultStartTimeout = 15 * time.Second
 	defaultWriteTimeout = 10 * time.Second
@@ -152,6 +156,7 @@ func (c *Client) OpenStream(ctx context.Context, cfg asr.Config) (asr.Stream, er
 	if err != nil {
 		return nil, connpool.ClassifyError(ctx, "aliyun", "pool_acquire", err)
 	}
+	conn.SetReadLimit(maxResponseMessageBytes)
 	s := newStream(conn, ctx, taskID, c.pool)
 	s.details = cfg.Options.UtteranceDetails
 	s.model = c.cfg.Model
@@ -221,6 +226,9 @@ func dialError(err error, resp *http.Response) error {
 func wrapNetwork(ctx context.Context, op string, err error) error {
 	if e := ctx.Err(); e != nil {
 		return e
+	}
+	if errors.Is(err, websocket.ErrReadLimit) {
+		return protocolError(op, err)
 	}
 	code := speecherr.CodeUnavailable
 	var ne net.Error
