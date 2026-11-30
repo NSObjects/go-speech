@@ -72,6 +72,9 @@ func (s *Stream) Close() error {
 	if s == nil {
 		return nil
 	}
+	// Commit the close cause before releasing transport ownership. A
+	// buffered task-finished event must not turn an explicit close into EOF.
+	_ = s.recordTerminal(s.closeError(context.Background()))
 	s.release(false)
 	return nil
 }
@@ -105,15 +108,20 @@ func (s *Stream) closeError(ctx context.Context) error {
 	return tts.ErrStreamClosed
 }
 
-// fail records the first terminal result before closing the socket.
-func (s *Stream) fail(err error) error {
+// recordTerminal commits the first terminal result.
+func (s *Stream) recordTerminal(err error) error {
 	s.terminalMu.Lock()
+	defer s.terminalMu.Unlock()
 	if s.terminalErr == nil {
 		s.terminalErr = err
 	}
-	first := s.terminalErr
-	s.terminalMu.Unlock()
-	_ = s.Close()
+	return s.terminalErr
+}
+
+// fail records the first terminal result before closing the socket.
+func (s *Stream) fail(err error) error {
+	first := s.recordTerminal(err)
+	s.release(false)
 	return first
 }
 
@@ -124,12 +132,7 @@ func (s *Stream) complete(ctx context.Context, result error) error {
 		s.writeMu.Lock()
 		defer s.writeMu.Unlock()
 	}
-	s.terminalMu.Lock()
-	if s.terminalErr == nil {
-		s.terminalErr = result
-	}
-	first := s.terminalErr
-	s.terminalMu.Unlock()
+	first := s.recordTerminal(result)
 	s.release(s.pool != nil && first == result && s.inputClosed && ctx.Err() == nil && s.parent.Err() == nil)
 	return first
 }
