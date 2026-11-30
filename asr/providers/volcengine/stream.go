@@ -356,15 +356,19 @@ func (s *Stream) addEvents(results []recognition, last bool) {
 	// The default full mode repeats confirmed text, so remove that prefix
 	// before exposing a new tentative segment.
 	if !hasUtterances && fallback != "" {
+		prefixRemoved := false
 		if s.resultType == ResultFull {
 			// A small suffix must not retain the backing storage of a large
 			// cumulative provider response.
 			suffix := strings.TrimPrefix(fallback, s.confirmedText.String())
 			if len(suffix) != len(fallback) {
 				fallback = strings.Clone(suffix)
+				prefixRemoved = true
 			}
 		}
-		if fallback != s.lastFinalText {
+		// A nonempty suffix of cumulative text is new speech, even if
+		// it happens to equal the previous confirmed sentence.
+		if fallback != "" && (prefixRemoved || fallback != s.lastFinalText) {
 			partial = fallback
 		}
 	}
