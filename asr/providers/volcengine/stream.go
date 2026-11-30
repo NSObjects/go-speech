@@ -469,6 +469,9 @@ func (s *Stream) transportError(ctx context.Context, op string, err error) error
 	if s.closed() || errors.Is(err, asr.ErrStreamClosed) {
 		return asr.ErrStreamClosed
 	}
+	if errors.Is(err, websocket.ErrReadLimit) {
+		return protocolWrap(err)
+	}
 	code := speecherr.CodeUnavailable
 	var ne net.Error
 	if errors.As(err, &ne) && ne.Timeout() {

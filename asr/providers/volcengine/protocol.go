@@ -72,6 +72,9 @@ func parseFrame(data []byte) (wireMessage, error) {
 	if message.kind != messageFullResponse && message.kind != messageServerError {
 		return message, protocolError("unexpected server message type")
 	}
+	if message.flags > 3 || (message.kind == messageServerError && message.flags != 0) {
+		return message, protocolError("unsupported server message flags")
+	}
 	if serialization != 1 && serialization != 0 {
 		return message, protocolError("unexpected response serialization")
 	}
