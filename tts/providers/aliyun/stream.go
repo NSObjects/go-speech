@@ -163,6 +163,9 @@ func (s *Stream) networkError(ctx context.Context, op string, err error) error {
 	if s.closed() {
 		return tts.ErrStreamClosed
 	}
+	if errors.Is(err, websocket.ErrReadLimit) {
+		return &speecherr.Error{Code: speecherr.CodeProtocol, Provider: "aliyun", Operation: op, Err: err}
+	}
 	code := speecherr.CodeUnavailable
 	if errors.As(err, &ne) && ne.Timeout() {
 		code = speecherr.CodeTimeout
