@@ -138,6 +138,9 @@ func applyAdvanced(f modelFamily, model string, silence int, n Options, o asr.Op
 		if language != "" {
 			return badArgument("Language and LanguageHints are mutually exclusive")
 		}
+		if f == familyFun && len(n.LanguageHints) > 1 {
+			return badArgument("Fun-ASR supports only one language hint")
+		}
 		if len(n.LanguageHints) == 0 || len(n.LanguageHints) > 4 {
 			return badArgument("LanguageHints must contain 1 to 4 codes")
 		}
