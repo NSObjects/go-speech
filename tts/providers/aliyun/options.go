@@ -3,8 +3,11 @@ package aliyun
 import (
 	"math"
 	"slices"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/NSObjects/go-speech/audio"
+	"github.com/NSObjects/go-speech/capability"
 	"github.com/NSObjects/go-speech/tts"
 )
 
@@ -77,6 +80,19 @@ func voiceParameters(o tts.Options) (map[string]any, error) {
 		params["seed"] = *native.Seed
 	}
 	if o.Instruction != "" {
+		if !utf8.ValidString(o.Instruction) {
+			return nil, invalid("instruction must be valid UTF-8")
+		}
+		length := 0
+		for _, r := range o.Instruction {
+			length++
+			if unicode.Is(unicode.Han, r) {
+				length++
+			}
+			if length > 100 {
+				return nil, invalid("instruction exceeds 100 weighted characters (Han characters count twice)")
+			}
+		}
 		params["instruction"] = o.Instruction
 	}
 	if native.WordTimestampEnabled != nil {
@@ -115,6 +131,9 @@ func voiceParameters(o tts.Options) (map[string]any, error) {
 }
 
 func validateVoiceOptions(req tts.Request, model string, params map[string]any) error {
+	if _, ok := params["instruction"]; ok && model == "cosyvoice-v2" {
+		return unsupported("Instruction is not documented for cosyvoice-v2")
+	}
 	if _, ok := params["bit_rate"]; ok && req.Format.Encoding != audio.EncodingMP3 && req.Format.Encoding != audio.EncodingOpus {
 		return invalid("bit rate requires MP3 or Ogg Opus")
 	}
@@ -147,4 +166,26 @@ func supportsMarkdownFilter(model string) bool {
 
 func languageHints() []string {
 	return []string{"zh", "en", "fr", "de", "ja", "ko", "ru", "pt", "th", "id", "vi", "es", "it", "ms", "fil", "ar"}
+}
+
+// documentedAlignmentModel identifies models with documented timestamp support
+// for eligible voices. Voice-level acceptance remains service-dependent.
+func documentedAlignmentModel(model string) bool {
+	switch model {
+	case "cosyvoice-v2", "cosyvoice-v3-flash", "cosyvoice-v3-plus", "cosyvoice-v3.5-flash", "cosyvoice-v3.5-plus":
+		return true
+	default:
+		return false
+	}
+}
+
+func instructionStatus(model string) capability.Status {
+	switch model {
+	case "cosyvoice-v3-flash", "cosyvoice-v3-plus", "cosyvoice-v3.5-flash", "cosyvoice-v3.5-plus":
+		return capability.Supported
+	case "cosyvoice-v2":
+		return capability.Unsupported
+	default:
+		return capability.Unknown
+	}
 }
