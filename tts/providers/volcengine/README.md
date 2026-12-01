@@ -1,45 +1,192 @@
 # Volcengine Seed-TTS 3.0
 
-Supports complete-text HTTP JSONL streaming and incremental-text WebSocket synthesis. Both use the same SDK audio and stream contracts. Configure the API key and an authorized Seed-TTS 3.0 voice ID; this adapter never registers voices or selects a preset automatically.
+Complete-text HTTP JSONL synthesis and incremental-text WebSocket synthesis
+using the Seed-TTS 3.0 protocol.
+
+## Quick start
 
 ```go
-client, err := speech.NewTTS(speech.VolcengineTTS{
-    APIKey: apiKey,
+client, err := volcengine.New(volcengine.Config{
+    APIKey: os.Getenv("VOLCENGINE_API_KEY"),
 })
+if err != nil { return err }
+defer client.Close()
+
+req := tts.Request{
+    Text: "你好，今天过得怎么样？",
+    Voice: voiceID,
+    Format: audio.Format{
+        Encoding: audio.EncodingPCM16LE, SampleRate: 24000, Channels: 1,
+    },
+}
+stream, err := client.SynthesizeStream(ctx, req)
+if err != nil { return err }
+defer stream.Close()
+for {
+    chunk, err := stream.Recv(ctx)
+    if errors.Is(err, io.EOF) { break }
+    if err != nil { return err }
+    // Consume chunk.Data in receive order.
+    _ = chunk
+}
 ```
 
-Use `Synthesize`, `SynthesizeStream`, or `speech.NewDuplexTTS`. Set the voice on the request. MP3 and PCM support 8–48 kHz at the documented rates; Ogg Opus requires 48 kHz mono. No transcoding.
+Import the provider from `github.com/NSObjects/go-speech/tts/providers/volcengine`,
+with `tts` and `audio` from the same module. Alternatively, use
+`speech.NewTTS(speech.VolcengineTTS{APIKey: apiKey})`.
 
-The duplex stream accepts fragments through SendText. An optional `Flush(context.Context) error` method submits a batch without closing input. CloseSend submits remaining text and Recv returns EOF only after the provider's CLOSED final event. Close cancels the network session.
+The default HTTPS origin is `https://voice.cn-beijing.volces.com`.
+ModelID defaults to `doubao-seed-tts-3.0`; LanguageCode defaults to
+`auto`. Set an authorized Seed-TTS 3.0 voice ID on each request.
+Voice enrollment and design are provided by `voice/providers/volcengine`.
 
-Official references: [HTTP streaming](https://docs.volcengine.com/docs/doubao-voice/seed-tts-3-0-http-streaming?lang=zh), [WebSocket](https://docs.volcengine.com/docs/doubao-voice/seed-tts-3-0-websocket?lang=zh).
+Migration from 2.0: use ModelID instead of ResourceID, an HTTPS origin
+instead of a complete request path, and an authorized 3.0 voice ID.
 
-Migration: the previous ResourceID configuration field is removed; use optional ModelID (defaults to doubao-seed-tts-3.0). Endpoint is now an HTTPS origin. Existing 2.0 voice IDs must be replaced with authorized 3.0 voice IDs.
+## Synthesis modes
 
-## Optional duplex connection reuse
+| API | Input | Transport |
+| --- | --- | --- |
+| Synthesize | Complete text | HTTP JSONL, collected audio (64 MiB limit) |
+| SynthesizeStream | Complete text | HTTP JSONL, streaming audio |
+| OpenDuplex | Incremental text | WebSocket JSON events |
+| tts.SynthesizeDetailed | Complete text | HTTP JSONL, audio and alignment |
 
-Set `Pool: &speech.PoolConfig{MaxOpen: 4}` in `speech.VolcengineTTS` to enable WebSocket reuse for `OpenDuplex` only. HTTP synthesis is unchanged. Connections are keyed by the voice-specific URL; the limits apply across all voices in the client. Only a completed input followed by a valid CLOSED final and audio can return a socket. Local close, context cancellation, provider errors and INTERRUPTED discard the connection. No automatic retry, reconnect, or idle prefill. Close the client via its `io.Closer` implementation to release idle sockets. The idle timeout defaults to 10 seconds and must not exceed 15 seconds. Live probes succeeded after 15 seconds but failed after 30 seconds; this policy leaves headroom rather than assuming a documented server timeout. An idle socket may still be closed earlier by the provider.
+Complete text and cumulative duplex text are limited to 10,000 Unicode
+characters. Each received JSON event is limited to 8 MiB. Startup defaults
+to 15 seconds; the caller context controls session lifetime.
 
-For explicit prewarming, assert `tts.Prewarmer` on the pooled client and call
-`Warmup(ctx, voiceID, 1)`. It opens only the WebSocket, not a synthesis
-session. Count is a target for that voice, bounded by global MaxIdle and
-MaxOpen. It is synchronous and best effort; existing idle connections
-are counted, capacity is never evicted, and no failed dial is retried.
-A successful call does not guarantee a later request will find an idle
-socket. Call close on the client when finished.
+For duplex, use one sender and one receiver concurrently. SendText submits
+fragments; CloseSend finishes input. Drain the receiver to EOF and close
+the stream. The SDK does not automatically reconnect or retry synthesis.
+
+## Audio formats
+
+| Encoding | Sample rates (Hz) | Bit rate (bps) |
+| --- | --- | --- |
+| PCM16LE | 8000, 16000, 22050, 24000, 32000, 44100, 48000 | Omit |
+| MP3 | Same as PCM | 64000 or 160000; 8000 Hz requires 64000 |
+| Ogg Opus | 48000 | 64000 or 160000 |
+
+All output is mono. A zero Format selects MP3, 24000 Hz, 64000 bps.
+EncodingOpus denotes Ogg Opus, not bare packets. The SDK forwards
+decoded audio payload bytes unchanged without transcoding.
+
+Individual chunks need not be independently playable. For ordinary
+synthesis concatenate audio in receive order or use an incremental decoder.
+For duplex MP3 with Flush, separate audio batches at EventBatchCompleted;
+do not assume concatenated batches constitute one encoded file. Both
+MP3 batches have been independently decoded in live integration tests.
+
+## Native controls
+
+Use tts.Options.Provider with volcengine.Options (value or non-nil pointer).
+Optional pointer fields distinguish omission from explicit zero or false.
+
+| Control | Field in tts.Options | Restriction |
+| --- | --- | --- |
+| Speed | Speed | 0.5–2 multiplier |
+| Volume | Provider.Volume | 0.5–2 multiplier |
+| Pitch | Provider.Pitch | -12 to +12 semitones |
+| Instruction | Instruction or Provider.Instructions | Mutually exclusive; native list is ordered |
+| Similarity | Provider.SimilarityBoost | Cloned voices |
+| Dialect | Provider.DialectBoost | Requires instruction |
+| Language | Provider.LanguageCode | Overrides Config.LanguageCode |
+| Pronunciation | Provider.PronunciationTone | source/replacement or source/(pinyin) rules |
+| Normalization | Provider.TextNormalization | Boolean |
+| Markdown filter | Provider.EnableMarkdownFilter | Boolean |
+| Alignment | Provider.EnableSubtitle | Event receive or detailed synthesis |
+| Bit rate | Provider.BitRate | See audio formats |
+| AIGC marker | Provider.Watermark | Native audible and embedded metadata settings |
+| Context | Provider.SessionID | Serial requests in the same conversation |
+| Trailing silence | Provider.SilenceDurationMS | HTTP only, 0–30000 ms |
+
+Use Capabilities(), ValidateRequest(), ValidateSynthesize(), or
+ValidateDuplex() for local discovery and validation. Capabilities are not
+remote account entitlement checks. Expression support is model- and
+voice-dependent; unknown model IDs retain unknown expression capabilities.
+
+SessionID is caller-owned. Reuse it only for serial synthesis requests
+in one conversation, never for unrelated or concurrent requests. Server
+context lifetime and quality are not guaranteed.
 
 ## Text formats
 
-Set `tts.Request.TextFormat` to `tts.TextSSML` for complete SSML input via HTTP, or `tts.TextInlineTag` for native inline tags. The latter is also accepted by `tts.DuplexRequest` on WebSocket. SSML is rejected in duplex mode. The SDK passes inline tags unchanged; use only tags documented for the selected mode and keep each tag in one fragment until split-tag behavior is verified. Actual expression and SSML tag support depend on the model and voice.
+Use tts.TextSSML for complete SSML input; OpenDuplex rejects SSML before
+connecting. Use tts.TextInlineTag for native inline tags in complete or
+incremental text. The SDK preserves the text unchanged and does not
+interpret or rewrite tags. Split-tag transport has been tested with
+the live fixture, but correct emotional delivery and the full set of
+supported tags are not established by successful audio output.
 
-## Advanced request options
+## Alignment and Flush
 
-Use `tts.Options{Provider: volcengine.Options{...}}` on either request type. Native options include an ordered instruction list, language override, pronunciation/replacement rules, text normalization, Markdown filtering, watermark configuration and output bit rate in bps. `SessionID` is caller-owned: reuse only for serial requests in the same conversation, not unrelated or concurrent calls. Server context lifetime is not guaranteed. HTTP-only `SilenceDurationMS` appends silence at the end; duplex rejects it. Do not mix the native instruction list with the common `Instruction` field. Optional boolean pointers preserve explicit false.
+Set Provider.EnableSubtitle and receive events through tts.EventReceiver,
+or use tts.SynthesizeDetailed for complete text. Audio-only Synthesize
+rejects enabled subtitles. Do not mix Recv and RecvEvent within a session.
 
-## Alignment events
+Audio, alignment and batch completion events retain arrival order.
+Alignment may arrive after FLUSHED; continue receiving until CLOSED/EOF.
+Native phoneme objects are preserved as raw JSON in AlignmentDetails.
 
-Set `volcengine.Options.EnableSubtitle` to true on a streaming or duplex request. Assert the returned stream as `tts.EventReceiver` and call `RecvEvent(ctx)` instead of `Recv(ctx)`. Audio, alignment and Flush completion events share a single receiver and keep their arrival order. Alignment may arrive after a Flush completion event. Drain until CLOSED/EOF. `Recv` remains audio-only; mixing the two receive methods returns `tts.ErrReceiveMode` without consuming data. For complete text with subtitles, use `tts.SynthesizeDetailed(ctx, client, req)` or `SynthesizeStream` with `RecvEvent`; `Synthesize` returns audio only and rejects explicit subtitle enablement. Provider phoneme objects are preserved as raw JSON in `volcengine.AlignmentDetails` because individual phoneme schemas are not documented. Language/model support and live timing still require verification.
+Duplex streams implement tts.Flusher. Flush submits buffered text without
+closing input. EventBatchCompleted marks the batch audio boundary, not
+the end of the session or necessarily the end of alignment metadata.
 
-## Native flow control
+The native interrupt command is not exposed. Close locally terminates
+the session and discards an unfinished socket; no synthetic interrupt
+or automatic session restart is performed.
 
-Duplex streams implement `tts.Flusher`. Flush submits a batch without closing input; `EventBatchCompleted` is observable in event mode. For MP3, each flushed batch has its own file header. Use `RecvEvent` and separate the audio bytes at `EventBatchCompleted`; do not treat the concatenated batches as one encoded file. Alignment events can arrive after the batch's audio boundary. The documented interrupt command is not exposed yet because the protocol does not define the subsequent session lifecycle. Use Close for local termination; the SDK does not emulate interruption or reopen sessions.
+## Optional duplex connection reuse
+
+```go
+cfg := volcengine.Config{
+    APIKey: apiKey,
+    Pool: &transport.PoolConfig{MaxOpen: 4, MaxIdle: 2},
+}
+```
+
+Import transport from the same module. Pooling is disabled when Pool is nil.
+It applies only to OpenDuplex. Connections are keyed by voice-specific URL;
+capacity is shared across voices. Use client.Warmup(ctx, voiceID, count)
+to prepare idle WebSockets without initiating synthesis. Warmup is
+synchronous, counts existing idle sockets and does not retry failed dials.
+
+Only a task with completed input, audio and a valid CLOSED final can
+return its socket to the pool. Errors, cancellation and premature Close
+discard the socket. Close the client to release idle connections; HTTP
+synthesis is unaffected. Pool.IdleTimeout defaults to 10 seconds and
+must not exceed 15 seconds. This is a conservative SDK policy based on
+live observations, not a guaranteed server idle timeout.
+
+## Verification
+
+The automatic paid Tencent and Volcengine TTS Integration workflow
+requires VOLCENGINE_API_KEY and VOLCENGINE_TTS_VOICE; optionally set
+VOLCENGINE_TTS_MODEL_ID. The tests use the configured authorized voice.
+
+Verified live fixtures include:
+
+- HTTP PCM synthesis and Ogg Opus, including WebSocket incremental Opus.
+- MP3 at 24000 Hz and requested 160000 bps (reported 160000 bps).
+- Ogg Opus at 48000 Hz with 160000 bps requested (actual average bit rate
+  not reported by ffprobe).
+- Independent MP3 batches at 64000 bps across FLUSHED and CLOSED.
+- Speed, volume, pitch and actual word timing events.
+- Multiple HTTP instructions; WebSocket instruction and split inline tags;
+  basic SSML, pronunciation rules, normalization and Markdown filtering.
+- Trailing silence request, audible watermark request and embedded MP3
+  metadata request; serial HTTP/WS requests sharing a SessionID.
+- Voice-specific prewarming, physical socket reuse and aborted socket discard.
+
+The encoded tests inspect codec, rate and channels and decode output
+with FFmpeg. The native control tests establish request acceptance and
+valid audio, not perceptual quality, exact silence, pronunciation accuracy,
+context effect, watermark authenticity or every voice/language combination.
+Similarity and dialect enhancement have local mapping coverage; their
+actual effect has not been established.
+
+## Official references
+
+- https://docs.volcengine.com/docs/doubao-voice/seed-tts-3-0-http-streaming?lang=zh
+- https://docs.volcengine.com/docs/doubao-voice/seed-tts-3-0-websocket?lang=zh
