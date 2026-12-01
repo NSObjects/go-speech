@@ -57,9 +57,18 @@ func TestHTTPJSONLReadLimit(t *testing.T) {
 }
 
 func TestHTTPStartupTimeoutClassification(t *testing.T) {
+	release := make(chan struct{})
 	c := fixtureClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		<-r.Context().Done()
+		// Consume the request before waiting: a server may not observe peer
+		// disconnect while an unread request body remains buffered.
+		_, _ = io.Copy(io.Discard, r.Body)
+		select {
+		case <-r.Context().Done():
+		case <-release:
+		case <-time.After(5 * time.Second):
+		}
 	}))
+	defer close(release)
 	c.cfg.StartTimeout = 100 * time.Millisecond
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
