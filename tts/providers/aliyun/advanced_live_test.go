@@ -6,6 +6,9 @@ import (
 	"context"
 	"errors"
 	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -103,6 +106,56 @@ func TestAliyunLiveAdvanced(t *testing.T) {
 			t.Logf("advanced control accepted: %s, PCM bytes=%d", tc.name, len(r.Data))
 		})
 	}
+	t.Run("aigc_mp3", func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(context.Background(), 40*time.Second)
+		defer cancel()
+		on := true
+		mp3 := audio.Format{Encoding: audio.EncodingMP3, SampleRate: 22050, Channels: 1}
+		r, err := c.Synthesize(ctx, tts.Request{
+			Text: "这是一段语音合成测试。", Voice: voice, Format: mp3,
+			Options: tts.Options{Provider: Options{EnableAIGCTag: &on,
+				AIGCPropagator: "go-speech-ci", AIGCPropagateID: "cosyvoice-test"}},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if r.Format != mp3 || len(r.Data) < 1024 {
+			t.Fatal("invalid tagged MP3 output")
+		}
+		path := filepath.Join(t.TempDir(), "tagged.mp3")
+		if err := os.WriteFile(path, r.Data, 0600); err != nil {
+			t.Fatal(err)
+		}
+		info, err := exec.CommandContext(ctx, "ffprobe", "-v", "error",
+			"-select_streams", "a:0", "-show_entries", "stream=codec_name,sample_rate,channels",
+			"-of", "default=noprint_wrappers=1", path).CombinedOutput()
+		if err != nil {
+			t.Fatalf("ffprobe: %v (%s)", err, info)
+		}
+		for _, want := range []string{"codec_name=mp3", "sample_rate=22050", "channels=1"} {
+			if !strings.Contains(string(info), want) {
+				t.Fatalf("tagged audio format mismatch: %s", info)
+			}
+		}
+		// A successful request and valid audio do not prove the hidden
+		// watermark's presence or authenticity.
+		t.Logf("AIGC request accepted: MP3 bytes=%d", len(r.Data))
+	})
+	t.Run("latex_text", func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(context.Background(), 40*time.Second)
+		defer cancel()
+		r, err := c.Synthesize(ctx, tts.Request{
+			Text: "请朗读公式：$x^2+2x+1=0$。", Voice: voice, Format: format,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if r.Format != format {
+			t.Fatalf("audio format = %+v", r.Format)
+		}
+		verifyAdvancedPCM(t, r.Data)
+		t.Logf("LaTeX-containing text accepted: PCM bytes=%d", len(r.Data))
+	})
 	t.Run("cancel", func(t *testing.T) {
 		ctx, cancel := context.WithTimeout(context.Background(), 40*time.Second)
 		defer cancel()
