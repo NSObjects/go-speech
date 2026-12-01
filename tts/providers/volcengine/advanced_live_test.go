@@ -57,6 +57,22 @@ func TestVolcengineLiveAdvanced(t *testing.T) {
 		}
 		t.Logf("provider returned %d timed words and %d PCM bytes", n, len(r.Audio.Data))
 	})
+	t.Run("instructions", func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(context.Background(), 40*time.Second)
+		defer cancel()
+		r, err := c.Synthesize(ctx, tts.Request{
+			Text: "今天见到你真高兴。", Voice: voice, Format: format,
+			Options: tts.Options{Provider: Options{Instructions: []string{"温柔自然", "语气轻松"}}},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if r.Format != format {
+			t.Fatalf("audio format = %+v", r.Format)
+		}
+		verifyAdvancedPCM(t, r.Data)
+		t.Logf("native instruction array accepted: PCM bytes=%d", len(r.Data))
+	})
 	t.Run("ssml", func(t *testing.T) {
 		ctx, cancel := context.WithTimeout(context.Background(), 40*time.Second)
 		defer cancel()
@@ -73,7 +89,7 @@ func TestVolcengineLiveAdvanced(t *testing.T) {
 		ctx, cancel := context.WithTimeout(context.Background(), 50*time.Second)
 		defer cancel()
 		start := time.Now()
-		s, err := c.OpenDuplex(ctx, tts.DuplexRequest{Voice: voice, Format: format, TextFormat: tts.TextInlineTag})
+		s, err := c.OpenDuplex(ctx, tts.DuplexRequest{Voice: voice, Format: format, TextFormat: tts.TextInlineTag, Options: tts.Options{Instruction: "温柔自然"}})
 		if err != nil {
 			t.Fatalf("OpenDuplex elapsed=%s: %v", time.Since(start), err)
 		}

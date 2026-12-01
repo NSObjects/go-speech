@@ -137,13 +137,17 @@ func (c *Client) prepareDuplex(req tts.DuplexRequest) (audio.Format, clientEvent
 }
 
 func (c *Client) features() capability.Features {
+	status := capability.Unknown
+	if c.cfg.ModelID == defaultModel {
+		status = capability.Supported
+	}
 	return capability.Features{
 		tts.FeatureSpeed: {Status: capability.Supported, Parameters: []capability.Parameter{{Field: "Options.Speed", Kind: capability.Number, Unit: "multiplier", Range: &capability.NumericRange{Min: minMultiplier, Max: maxMultiplier}}}},
 		tts.FeatureVolume: {Status: capability.Supported, Parameters: []capability.Parameter{{Field: "Options.Provider.Volume", Kind: capability.Number, Unit: "multiplier", Range: &capability.NumericRange{Min: minMultiplier, Max: maxMultiplier}}}},
 		tts.FeaturePitch: {Status: capability.Supported, Parameters: []capability.Parameter{{Field: "Options.Provider.Pitch", Kind: capability.Integer, Unit: "semitones", Range: &capability.NumericRange{Min: minPitch, Max: maxPitch}}}},
-		tts.FeatureEmotion: {Status: capability.Unknown, Parameters: []capability.Parameter{{Field: "Options.Instruction", Kind: capability.String}}, Notes: "Instruction or native inline tags; voice and text mode dependent."},
-		tts.FeatureInstruction: {Status: capability.Unknown, Parameters: []capability.Parameter{{Field: "Options.Instruction", Kind: capability.String}, {Field: "Options.Provider.Instructions", Kind: capability.List}}, Notes: "Do not combine; voice dependent."},
-		tts.FeatureAlignment: {Status: capability.Unknown, Parameters: []capability.Parameter{{Field: "Options.Provider.EnableSubtitle", Kind: capability.Bool}}, Notes: "Use RecvEvent or SynthesizeDetailed; not audio-only Synthesize."},
+		tts.FeatureEmotion: {Status: status, Parameters: []capability.Parameter{{Field: "Options.Instruction", Kind: capability.String}}, Notes: "Native instructions or inline tags; voice dependent."},
+		tts.FeatureInstruction: {Status: status, Parameters: []capability.Parameter{{Field: "Options.Instruction", Kind: capability.String}, {Field: "Options.Provider.Instructions", Kind: capability.List}}, Notes: "Do not combine; voice dependent."},
+		tts.FeatureAlignment: {Status: status, Parameters: []capability.Parameter{{Field: "Options.Provider.EnableSubtitle", Kind: capability.Bool}}, Notes: "Supported languages only. Use RecvEvent or SynthesizeDetailed; not audio-only Synthesize."},
 		tts.FeaturePronunciation: {Status: capability.Supported, Parameters: []capability.Parameter{{Field: "Options.Provider.PronunciationTone", Kind: capability.List}}},
 		tts.FeatureMarkdownFilter: {Status: capability.Supported, Parameters: []capability.Parameter{{Field: "Options.Provider.EnableMarkdownFilter", Kind: capability.Bool}}},
 		tts.FeatureTextNormalization: {Status: capability.Supported, Parameters: []capability.Parameter{{Field: "Options.Provider.TextNormalization", Kind: capability.Bool}}},
@@ -155,8 +159,8 @@ func (c *Client) features() capability.Features {
 		tts.FeatureVoiceClone: {Status: capability.Unknown, Notes: "Use a provider-issued voice ID; enrollment and design are available in voice/providers/volcengine."},
 		tts.FeatureLatex: {Status: capability.Unsupported},
 		tts.FeatureSegmentRate: {Status: capability.Unsupported},
-		tts.FeatureSimilarityBoost: {Status: capability.Unknown, Parameters: []capability.Parameter{{Field: "Options.Provider.SimilarityBoost", Kind: capability.Bool}}},
-		tts.FeatureDialectBoost: {Status: capability.Unknown, Parameters: []capability.Parameter{{Field: "Options.Provider.DialectBoost", Kind: capability.Bool}}, Notes: "Requires instruction."},
+		tts.FeatureSimilarityBoost: {Status: status, Parameters: []capability.Parameter{{Field: "Options.Provider.SimilarityBoost", Kind: capability.Bool}}, Notes: "Cloned voices only."},
+		tts.FeatureDialectBoost: {Status: status, Parameters: []capability.Parameter{{Field: "Options.Provider.DialectBoost", Kind: capability.Bool}}, Notes: "Requires instruction."},
 		tts.FeatureLanguage: {Status: capability.Supported, Parameters: []capability.Parameter{{Field: "Options.Provider.LanguageCode", Kind: capability.String}}},
 	}
 }
