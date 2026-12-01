@@ -71,6 +71,38 @@ func TestAliyunLiveAdvanced(t *testing.T) {
 		}
 		verifyAdvancedPCM(t, r.Data)
 	})
+	// Use the documented system voice and fixed instruction syntax, not an
+	// application-specific clone or an arbitrary free-form instruction.
+	on, seed := true, 42
+	for _, tc := range []struct {
+		name, text string
+		textFormat tts.TextFormat
+		options    tts.Options
+	}{
+		{"instruction", "太好了，我们终于成功了！", tts.TextPlain, tts.Options{Instruction: "你说话的情感是happy。"}},
+		{"markdown", "**今天的计划**：先学习，再休息。", tts.TextPlain, tts.Options{Provider: Options{EnableMarkdownFilter: &on}}},
+		{"seed", "今天我们来讲一个故事。", tts.TextPlain, tts.Options{Provider: Options{Seed: &seed}}},
+		{"ssml_segments", `<speak rate="0.8" volume="40">请安静地听。<break time="200ms"/></speak><speak rate="1.3" volume="65">现在开始行动。</speak>`, tts.TextSSML, tts.Options{}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(context.Background(), 40*time.Second)
+			defer cancel()
+			r, err := c.Synthesize(ctx, tts.Request{
+				Text: tc.text, Voice: voice, Format: format,
+				TextFormat: tc.textFormat, Options: tc.options,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if r.Format != format {
+				t.Fatalf("audio format = %+v", r.Format)
+			}
+			verifyAdvancedPCM(t, r.Data)
+			// Acceptance and non-silent audio only; this is not an acoustic
+			// assertion about emotion, markdown interpretation or speed.
+			t.Logf("advanced control accepted: %s, PCM bytes=%d", tc.name, len(r.Data))
+		})
+	}
 	t.Run("cancel", func(t *testing.T) {
 		ctx, cancel := context.WithTimeout(context.Background(), 40*time.Second)
 		defer cancel()
