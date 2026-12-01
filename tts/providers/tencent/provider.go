@@ -53,7 +53,7 @@ type Config struct {
 type Client struct{ cfg Config }
 
 func New(cfg Config) (*Client, error) {
-	if _, err := strconv.ParseUint(cfg.AppID, 10, 64); err != nil || cfg.AppID == "" {
+	if id, err := strconv.ParseUint(cfg.AppID, 10, 64); err != nil || id == 0 {
 		return nil, invalid("AppID must be a positive decimal account ID")
 	}
 	if strings.TrimSpace(cfg.SecretID) == "" || strings.TrimSpace(cfg.SecretKey) == "" {

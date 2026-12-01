@@ -65,8 +65,13 @@ func (s *Stream) Close() error {
 	if s == nil {
 		return nil
 	}
-	s.closeOnce.Do(func() { close(s.done); _ = s.conn.Close() })
+	_ = s.recordTerminal(s.closeError(context.Background()))
+	s.release()
 	return nil
+}
+
+func (s *Stream) release() {
+	s.closeOnce.Do(func() { close(s.done); _ = s.conn.Close() })
 }
 func (s *Stream) closed() bool {
 	select {
@@ -85,14 +90,19 @@ func (s *Stream) closeError(ctx context.Context) error {
 	}
 	return tts.ErrStreamClosed
 }
-func (s *Stream) fail(err error) error {
+func (s *Stream) recordTerminal(err error) error {
 	s.terminalMu.Lock()
 	if s.terminalErr == nil {
 		s.terminalErr = err
 	}
 	first := s.terminalErr
 	s.terminalMu.Unlock()
-	_ = s.Close()
+	return first
+}
+
+func (s *Stream) fail(err error) error {
+	first := s.recordTerminal(err)
+	s.release()
 	return first
 }
 
@@ -124,6 +134,9 @@ func (s *Stream) transportError(ctx context.Context, op string, err error) error
 	}
 	if s.closed() {
 		return tts.ErrStreamClosed
+	}
+	if errors.Is(err, websocket.ErrReadLimit) {
+		return &speecherr.Error{Code: speecherr.CodeProtocol, Provider: "tencent", Operation: op, Err: err}
 	}
 	code := speecherr.CodeUnavailable
 	if errors.As(err, &ne) && ne.Timeout() {
