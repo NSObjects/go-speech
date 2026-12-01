@@ -76,6 +76,17 @@ func (c *Client) features() capability.Features {
 	if !supportsMarkdownFilter(c.cfg.Model) {
 		markdown = capability.Unsupported
 	}
+	ssml := capability.Unknown
+	switch c.cfg.Model {
+	case "cosyvoice-v2", "cosyvoice-v3-flash", "cosyvoice-v3-plus", "cosyvoice-v3.5-flash", "cosyvoice-v3.5-plus":
+		ssml = capability.Supported
+	}
+	if markdown != capability.Unsupported && ssml == capability.Supported {
+		markdown = capability.Supported
+	}
+	ssmlParameter := func() []capability.Parameter {
+		return []capability.Parameter{{Field: "TextFormat", Kind: capability.String, StringValues: []string{string(tts.TextSSML)}}}
+	}
 	return capability.Features{
 		tts.FeatureSpeed: {Status: capability.Supported, Parameters: []capability.Parameter{{Field: "Options.Speed", Kind: capability.Number, Unit: "multiplier", Range: &capability.NumericRange{Min: minMultiplier, Max: maxMultiplier}}}},
 		tts.FeatureVolume: {Status: capability.Supported, Parameters: []capability.Parameter{{Field: "Options.Provider.Volume", Kind: capability.Integer, Unit: "native", Range: &capability.NumericRange{Min: minVolume, Max: maxVolume}}}},
@@ -83,17 +94,17 @@ func (c *Client) features() capability.Features {
 		tts.FeatureEmotion: {Status: capability.Unknown, Parameters: []capability.Parameter{{Field: "Options.Instruction", Kind: capability.String}}, Notes: "Model/voice dependent."},
 		tts.FeatureInstruction: {Status: capability.Unknown, Parameters: []capability.Parameter{{Field: "Options.Instruction", Kind: capability.String}}, Notes: "Model/voice dependent."},
 		tts.FeatureAlignment: {Status: capability.Unknown, Parameters: []capability.Parameter{{Field: "Options.Provider.WordTimestampEnabled", Kind: capability.Bool}}, Notes: "Use RecvEvent or SynthesizeDetailed; not audio-only Synthesize."},
-		tts.FeaturePronunciation: {Status: capability.Unsupported},
-		tts.FeatureMarkdownFilter: {Status: markdown, Parameters: []capability.Parameter{{Field: "Options.Provider.EnableMarkdownFilter", Kind: capability.Bool}}, Notes: "v2 rejected by SDK; other models need service confirmation."},
+		tts.FeaturePronunciation: {Status: ssml, Parameters: ssmlParameter(), Notes: "Native SSML phoneme and say-as tags; eligible voices, complete text input only. No local pronunciation conversion."},
+		tts.FeatureMarkdownFilter: {Status: markdown, Parameters: []capability.Parameter{{Field: "Options.Provider.EnableMarkdownFilter", Kind: capability.Bool}}, Notes: "Unsupported on v2; documented on V3 and V3.5. Remote interpretation remains service-dependent."},
 		tts.FeatureTextNormalization: {Status: capability.Unsupported},
 		tts.FeatureBitRate: {Status: capability.Supported, Parameters: []capability.Parameter{{Field: "Options.Provider.BitRateKbps", Kind: capability.Integer, Unit: "kbps", Range: &capability.NumericRange{Min: minBitRate, Max: maxBitRate}}}, Notes: "MP3/Ogg Opus only."},
 		tts.FeatureContext: {Status: capability.Unsupported},
-		tts.FeatureSeed: {Status: capability.Unknown, Parameters: []capability.Parameter{{Field: "Options.Provider.Seed", Kind: capability.Integer, Range: &capability.NumericRange{Min: minSeed, Max: maxSeed}}}},
+		tts.FeatureSeed: {Status: capability.Supported, Parameters: []capability.Parameter{{Field: "Options.Provider.Seed", Kind: capability.Integer, Range: &capability.NumericRange{Min: minSeed, Max: maxSeed}}}},
 		tts.FeatureWatermark: {Status: capability.FromBool(supportsAIGCTag(c.cfg.Model)), Parameters: []capability.Parameter{{Field: "Options.Provider.EnableAIGCTag", Kind: capability.Bool}, {Field: "Options.Provider.AIGCPropagator", Kind: capability.String}, {Field: "Options.Provider.AIGCPropagateID", Kind: capability.String}}, Notes: "Not PCM."},
-		tts.FeatureSilence: {Status: capability.Unsupported},
+		tts.FeatureSilence: {Status: ssml, Parameters: ssmlParameter(), Notes: "Native SSML break tags; eligible voices, complete text input only."},
 		tts.FeatureVoiceClone: {Status: capability.Unknown, Notes: "Use provider-issued voice ID; enrollment and design are available in voice/providers/aliyun."},
-		tts.FeatureLatex: {Status: capability.Unsupported},
-		tts.FeatureSegmentRate: {Status: capability.Unsupported},
+		tts.FeatureLatex: {Status: capability.Unknown, Notes: "CosyVoice documents Chinese formula reading; raw formula text can be passed unchanged. WebSocket interpretation not verified."},
+		tts.FeatureSegmentRate: {Status: ssml, Parameters: ssmlParameter(), Notes: "Native SSML speak rate attributes; eligible voices, complete text input only."},
 		tts.FeatureSimilarityBoost: {Status: capability.Unsupported},
 		tts.FeatureDialectBoost: {Status: capability.Unsupported},
 		tts.FeatureLanguage: {Status: capability.Supported, Parameters: []capability.Parameter{{Field: "Options.Provider.LanguageHint", Kind: capability.String, StringValues: languageHints()}}},
