@@ -154,6 +154,11 @@ func newStream(ctx context.Context, format audio.Format, next func() (event, err
 }
 
 func (s *stream) Close() error {
+	cause := s.parent.Err()
+	if cause == nil {
+		cause = tts.ErrStreamClosed
+	}
+	_ = s.recordTerminal(cause)
 	s.release(false)
 	return nil
 }
@@ -207,14 +212,19 @@ func (s *stream) terminalFailure() error {
 	return s.terminal
 }
 
-func (s *stream) terminate(err error) error {
+func (s *stream) recordTerminal(err error) error {
 	s.terminalMu.Lock()
 	if s.terminal == nil {
 		s.terminal = err
 	}
 	first := s.terminal
 	s.terminalMu.Unlock()
-	_ = s.Close()
+	return first
+}
+
+func (s *stream) terminate(err error) error {
+	first := s.recordTerminal(err)
+	s.release(false)
 	return first
 }
 

@@ -83,6 +83,9 @@ func (c *Client) OpenDuplex(ctx context.Context, req tts.DuplexRequest) (tts.Dup
 	next := func() (event, error) {
 		typ, raw, err := conn.ReadMessage()
 		if err != nil {
+			if errors.Is(err, websocket.ErrReadLimit) {
+				return event{}, failure(speecherr.CodeProtocol, "receive", err)
+			}
 			return event{}, failure(speecherr.CodeUnavailable, "receive", err)
 		}
 		if typ != websocket.TextMessage {
@@ -110,12 +113,7 @@ func (c *Client) OpenDuplex(ctx context.Context, req tts.DuplexRequest) (tts.Dup
 func (d *duplex) complete(ctx context.Context) error {
 	d.writeMu.Lock()
 	defer d.writeMu.Unlock()
-	d.terminalMu.Lock()
-	if d.terminal == nil {
-		d.terminal = io.EOF
-	}
-	first := d.terminal
-	d.terminalMu.Unlock()
+	first := d.recordTerminal(io.EOF)
 	reusable := first == io.EOF && d.inputClosed && ctx.Err() == nil && d.parent.Err() == nil
 	if reusable {
 		if err := d.conn.SetReadDeadline(time.Time{}); err != nil {
