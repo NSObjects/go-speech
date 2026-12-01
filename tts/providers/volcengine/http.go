@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"time"
 
@@ -54,9 +55,9 @@ func (c *Client) SynthesizeStream(ctx context.Context, req tts.Request) (tts.Str
 			return nil, ctx.Err()
 		}
 		if !started {
-			return nil, context.DeadlineExceeded
+			return nil, failure(speecherr.CodeTimeout, "request", context.DeadlineExceeded)
 		}
-		return nil, failure(speecherr.CodeUnavailable, "request", err)
+		return nil, httpTransportFailure("request", err)
 	}
 	if response.StatusCode != http.StatusOK {
 		defer cancel()
@@ -75,24 +76,61 @@ func (c *Client) SynthesizeStream(ctx context.Context, req tts.Request) (tts.Str
 		}
 		return nil, httpFailure(response.StatusCode)
 	}
-	scanner := bufio.NewScanner(response.Body)
-	scanner.Buffer(make([]byte, 4096), maxEventBytes)
+	reader := bufio.NewReader(response.Body)
 	next := func() (event, error) {
-		for scanner.Scan() {
-			if len(bytes.TrimSpace(scanner.Bytes())) > 0 {
-				return decodeEvent(scanner.Bytes())
-			}
-		}
-		if err := scanner.Err(); err != nil {
-			if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		for {
+			raw, err := readEventLine(reader)
+			if err != nil {
 				return event{}, err
 			}
-			return event{}, failure(speecherr.CodeProtocol, "receive", err)
+			if len(bytes.TrimSpace(raw)) > 0 {
+				return decodeEvent(raw)
+			}
 		}
-		return event{}, io.EOF
 	}
 	return newStream(ctx, format, next, func() {
 		cancel()
 		_ = response.Body.Close()
 	}), nil
+}
+
+// readEventLine bounds each JSONL record independently, preserving transport
+// errors rather than conflating them with malformed or oversized records.
+// A final line without a newline is valid only on clean EOF.
+func readEventLine(reader *bufio.Reader) ([]byte, error) {
+	var line []byte
+	for {
+		part, err := reader.ReadSlice('\n')
+		if len(part) > 0 && part[len(part)-1] == '\n' {
+			part = part[:len(part)-1]
+		}
+		if len(part) > maxEventBytes-len(line) {
+			return nil, protocol("JSON event exceeds read limit")
+		}
+		line = append(line, part...)
+		switch {
+		case errors.Is(err, bufio.ErrBufferFull):
+			continue
+		case err == nil:
+			return line, nil
+		case errors.Is(err, io.EOF):
+			if len(line) != 0 {
+				return line, nil
+			}
+			return nil, io.EOF
+		default:
+			return nil, httpTransportFailure("receive", err)
+		}
+	}
+}
+
+func httpTransportFailure(op string, err error) error {
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return err
+	}
+	var ne net.Error
+	if errors.As(err, &ne) && ne.Timeout() {
+		return failure(speecherr.CodeTimeout, op, err)
+	}
+	return failure(speecherr.CodeUnavailable, op, err)
 }
