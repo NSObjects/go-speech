@@ -1,32 +1,8 @@
-# Aliyun CosyVoice TTS Provider
+# Aliyun CosyVoice TTS
 
-This package implements **both** `tts.StreamSynthesizer` and
-`tts.Synthesizer` against the official Alibaba Cloud Model Studio
-CosyVoice WebSocket task protocol.
+Alibaba Cloud Model Studio CosyVoice synthesis over the DashScope WebSocket task protocol.
 
-- Model defaults to `cosyvoice-v3-flash`. Choose a supported model/voice
-  combination in your region; `longanyang` is a V3 Flash system voice.
-- The default endpoint is the China DashScope service. For another region or dedicated workspace, set `Endpoint` alongside the API key.
-  For example, the official endpoint is
-  `wss://{WorkspaceId}.cn-beijing.maas.aliyuncs.com/api-ws/v1/inference`
-  (Beijing), or use the Singapore workspace-specific host.
-- `SynthesizeStream` sends `run-task`, waits for `task-started`, sends
-  one `continue-task` with complete text, then **always** sends `finish-task`.
-  `Recv` returns the raw binary audio frames and reaches stable `io.EOF`
-  on `task-finished`.
-- `Synthesize` uses the same stream and collects into one `audio.Buffer`
-  (64 MiB in-memory limit).
-- Supported formats are PCM16LE, MP3, WAV and **Ogg Opus**, mono at
-  8/16/22.05/24/44.1/48 kHz. Default output is MP3 22050 Hz mono.
-  `audio.EncodingOpus` means Ogg-encapsulated Opus, not raw Opus packets.
-  The actual codec, framing and decoding for the 24 kHz Ogg Opus path
-  are checked in the paid live cloud CI. No transcoding is performed.
-- `OpenDuplex` accepts incremental text using successive `SendText` calls.
-  Each message is limited to 20,000 characters and the task to 200,000
-  characters in total. The documented idle interval between sends is
-  at most 23 seconds. Each task currently owns a fresh WebSocket; reuse
-  across independent tasks is not implemented.
-- Audio does not go to the user's speaker and is not tied to devices or agents.
+## Quick start
 
 ```go
 client, err := aliyun.New(aliyun.Config{
@@ -34,12 +10,15 @@ client, err := aliyun.New(aliyun.Config{
     Model: aliyun.ModelCosyVoiceV3Flash,
 })
 if err != nil { return err }
+defer client.Close()
 
 req := tts.Request{
     Text: "你好，今天过得怎么样？",
     Voice: "longanyang",
     Format: audio.Format{
-        Encoding: audio.EncodingPCM16LE, SampleRate: 22050, Channels: 1,
+        Encoding: audio.EncodingPCM16LE,
+        SampleRate: 22050,
+        Channels: 1,
     },
 }
 stream, err := client.SynthesizeStream(ctx, req)
@@ -49,67 +28,153 @@ for {
     chunk, err := stream.Recv(ctx)
     if errors.Is(err, io.EOF) { break }
     if err != nil { return err }
-    // Forward chunk.Data unchanged; chunk.Format describes actual bytes.
+    // Consume chunk.Data in receive order.
     _ = chunk
 }
 ```
 
-**Live cloud test**: The automatic paid `Aliyun CosyVoice TTS Integration`
-workflow runs on each push using existing `DASHSCOPE_API_KEY` and
-`DASHSCOPE_WS_ENDPOINT`, optionally `DASHSCOPE_TTS_MODEL` and
-`DASHSCOPE_TTS_VOICE` repository variables. It verifies a non-empty PCM
-stream, format consistency, and stable task termination; it does **not**
-verify subjective speech quality or production latency.
+Import the provider from `github.com/NSObjects/go-speech/tts/providers/aliyun`,
+with the shared `audio` and `tts` packages from the same module.
 
-Official documentation:
+The default endpoint is `wss://dashscope.aliyuncs.com/api-ws/v1/inference`
+and the default model is `cosyvoice-v3-flash`. Set Endpoint and WorkspaceID
+as appropriate for your region and account. Voice IDs are provider-issued
+and must match the model. Voice enrollment and design are separate APIs
+in `voice/providers/aliyun`.
+
+## Synthesis modes
+
+| API | Text input | Result |
+| --- | --- | --- |
+| Synthesize | Complete text | audio.Buffer (64 MiB limit) |
+| SynthesizeStream | Complete text | Streaming audio |
+| OpenDuplex | Incremental plain text | Streaming audio |
+| tts.SynthesizeDetailed | Complete text | Audio and available alignment |
+
+For duplex sessions, use one sender and one receiver concurrently.
+Send text with SendText, then CloseSend; drain the receiver to EOF.
+Each text message accepts up to 20,000 Unicode characters, and a task
+accepts up to 200,000 characters in total. The SDK does not automatically
+split text or keep a synthesis task alive during idle input.
+
+## Audio formats
+
+PCM16LE, WAV, MP3 and Ogg Opus are mapped to the native WebSocket formats.
+The coarse sample-rate list is 8000, 16000, 22050, 24000, 44100 and 48000 Hz,
+mono only. A zero Format selects MP3, 22050 Hz, mono. This list is not a
+guarantee that every format/rate/model/voice combination is supported remotely.
+
+Encoded chunks are successive fragments of one bitstream, not independent
+audio files. Concatenate them in receive order or use an incremental decoder.
+EncodingOpus denotes Ogg Opus, not bare Opus packets. Opus decoding uses a
+48 kHz timeline even when the requested synthesis rate is 24 kHz.
+No resampling, transcoding or remuxing is performed.
+
+## Request options
+
+Set shared controls on tts.Options and native controls on
+tts.Options.Provider using aliyun.Options (value or non-nil pointer).
+Pointer-valued settings distinguish omission from an explicit zero or false.
+
+| Control | Field | Local validation / restriction |
+| --- | --- | --- |
+| Speed | Options.Speed | 0.5–2 |
+| Pitch | Options.Provider.Pitch | 0.5–2 |
+| Volume | Options.Provider.Volume | 0–100 |
+| Instruction / emotion | Options.Instruction | Valid UTF-8, max 100 weighted characters; Han counts twice; rejected on V2 |
+| Seed | Options.Provider.Seed | 0–65535 |
+| Alignment | Options.Provider.WordTimestampEnabled | Use event receiver or detailed synthesis |
+| Bit rate | Options.Provider.BitRateKbps | 6–510 kbps, MP3 or Ogg Opus |
+| Language hint | Options.Provider.LanguageHint | One supported native language code |
+| Markdown filtering | Options.Provider.EnableMarkdownFilter | Enabling on V2 is rejected |
+| AIGC tagging | Options.Provider.EnableAIGCTag | V2/V3 Flash/V3 Plus, WAV/MP3/Ogg Opus |
+| AIGC metadata | AIGCPropagator, AIGCPropagateID | Requires enabled AIGC tagging |
+
+Instruction support depends on the selected model and voice. Eligible
+V3 system voices can require fixed-format instructions; cloned/designed
+voices may support natural-language instructions. Consult the provider's
+voice list rather than assuming all voices accept the same controls.
+
+Call Capabilities(), ValidateRequest(), ValidateSynthesize() or
+ValidateDuplex() for local capability discovery and validation. These
+methods do not contact the service or establish account entitlements.
+
+## SSML and alignment
+
+Set TextFormat to tts.TextSSML with complete text input:
+
+```go
+req.TextFormat = tts.TextSSML
+req.Text = `<speak rate="0.8">你好。<break time="200ms"/></speak><speak rate="1.2">再见。</speak>`
+```
+
+Native SSML can express pronunciation, pauses and segment-level rate
+controls for eligible voices. The SDK passes markup unchanged; the
+service interprets it. Incremental SSML input is rejected by OpenDuplex.
+
+Use either Recv for audio only or RecvEvent for audio and alignment in
+one session, not both. To collect audio with word timings, enable
+WordTimestampEnabled and call tts.SynthesizeDetailed or receive events
+from SynthesizeStream. Audio-only Synthesize rejects enabled timestamps.
+
+LaTeX-containing text may be passed unchanged as plain text. Formula
+interpretation is not verified; FeatureLatex remains Unknown.
+
+## Connection reuse and termination
+
+Pooling is disabled when Config.Pool is nil. To enable serial task reuse
+on a physical WebSocket, set:
+
+```go
+// Import github.com/NSObjects/go-speech/transport.
+cfg.Pool = &transport.PoolConfig{MaxOpen: 4, MaxIdle: 2}
+```
+
+Call client.Warmup(ctx, "", 2) after creating a pooled client to prepare
+idle connections. Warmup is voice-independent for CosyVoice. Inspect
+Capabilities().Pool for local configuration and operation support.
+
+Each active task owns its connection exclusively. Successful completion
+or acknowledged native cancellation can return the socket to the pool
+when eligible; failed or prematurely closed tasks discard it. Always
+close streams and close the client when finished.
+
+Duplex streams implement tts.Canceler. Call Cancel before CloseSend and
+drain until tts.ErrSynthesisCanceled or another terminal error. Already
+queued audio may still arrive. After normal CloseSend, use Close for
+local termination instead of sending a second finish-task directive.
+
+Successful completion returns stable io.EOF. Terminal failures retain
+their original cause. Context cancellation and deadline errors are
+preserved. WebSocket messages exceeding 8 MiB produce a nonretryable
+protocol error.
+
+## Verification
+
+The automatic paid Aliyun CosyVoice TTS Integration workflow runs on
+relevant pushes. It requires DASHSCOPE_API_KEY and DASHSCOPE_WS_ENDPOINT;
+DASHSCOPE_TTS_MODEL and DASHSCOPE_TTS_VOICE optionally select the general
+test fixtures. Advanced tests use V3 Flash and longanyang explicitly.
+
+Verified integration coverage includes:
+
+- PCM synthesis and incremental duplex input.
+- MP3 streaming and batch; WAV streaming at 22050 Hz, inspected with ffprobe.
+- Ogg Opus streaming and batch requested at 24000 Hz, inspected with
+  ffprobe and decoded with ffmpeg.
+- Speed, volume, pitch, word timestamps, basic and multi-segment SSML,
+  instruction, Markdown filtering and seed request acceptance.
+- Native cancellation, prewarming, serial connection reuse, and reuse
+  after acknowledged cancellation.
+
+The advanced controls test confirms accepted requests and valid non-silent
+PCM; it does not establish perceptual emotion, markup interpretation,
+seed reproducibility or speech quality. AIGC metadata mapping is covered
+locally; embedded watermark authenticity is not verified. Tests cover
+specific fixtures, not all model, voice, region and sample-rate combinations.
+
+## Official references
+
 - https://help.aliyun.com/en/model-studio/cosyvoice-websocket-api
 - https://help.aliyun.com/en/model-studio/cosyvoice-client-events
 - https://help.aliyun.com/en/model-studio/cosyvoice-server-events
-
-## Streaming encoded output verification
-
-The automatic, billable integration test now checks **PCM, streaming MP3,
-streaming WAV and batch MP3**. For encoded streams, the provider returns
-successive slices of ONE media bitstream: a single `Recv` chunk is not
-necessarily a standalone playable MP3/WAV file. Concatenate `Chunk.Data`
-in receive order for a file or pass the stream to an incremental decoder.
-
-The live CI test uses `ffprobe` on concatenated bytes to inspect the
-**actual** codec, sample rate (22,050 Hz) and mono channel count rather than
-trusting only `Chunk.Format`. WAV must start with RIFF/WAVE. No conversion
-is performed by the SDK. Native mock tests also cover batch empty-output,
-parent/per-call cancellation, idempotent close, task-ID mismatches, and
-early task failure.
-
-The live fixture validates only the selected V3 Flash model and voice in
-one region at one sample rate. Do not infer from these tests that every
-listed rate, voice or model has been verified.
-
-## Ogg Opus output
-
-To request compressed audio, set:
-```go
-req.Format = audio.Format{
-    Encoding: audio.EncodingOpus, SampleRate: 24000, Channels: 1,
-}
-```
-The provider requests `format: "opus"` from CosyVoice and forwards all
-WebSocket binary audio bytes unchanged. The output is **Ogg Opus**, not
-bare Opus packets. Concatenate `Chunk.Data` in order to obtain one complete
-Ogg bitstream, or feed the successive chunks to an incremental Ogg decoder.
-Do not assume a WebSocket chunk is a standalone Ogg page or a playable file.
-
-Opus decoders use a 48 kHz decoding/granule timeline even if the synthesis
-request was for 24 kHz. In the integration test `ffprobe` checks the actual
-`opus` codec and mono channel count; `ffmpeg` checks that the complete
-stream decodes correctly. Opus is not re-encoded or remuxed by the SDK.
-
-## Native advanced request options
-
-Set `tts.Options.Provider` to `aliyun.Options` to configure `BitRateKbps` (MP3/Opus), `LanguageHint` (one native language code), Markdown filtering and AIGC metadata. AIGC tagging is restricted to documented models and WAV/MP3/Opus. These options also apply to duplex input. Set `WordTimestampEnabled` to true to receive final sentence timing via `tts.EventReceiver.RecvEvent`. See the official client-event documentation for model and voice restrictions.
-
-Use one receive API per session: `Recv` for audio only, or `RecvEvent` for audio and alignment. Explicit timestamp enablement is rejected by audio-only `Synthesize`; use `tts.SynthesizeDetailed(ctx, client, req)` for a complete result or `SynthesizeStream` with `RecvEvent`. Provider model/voice restrictions apply.
-
-## Native cancellation
-
-Duplex streams implement `tts.Canceler`. Call Cancel before CloseSend to send the native finish-task cancel directive. Keep receiving until `tts.ErrSynthesisCanceled` (task-finished) or another error; the canceled task cannot receive more text. Already queued audio is not discarded by the SDK. Close is still required. The adapter closes the connection at terminal completion and does not reuse it. For a task whose normal input has already ended, use Close for local termination; sending a second finish-task directive is not assumed to be supported.
