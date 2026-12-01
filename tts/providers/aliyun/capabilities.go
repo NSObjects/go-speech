@@ -76,13 +76,18 @@ func (c *Client) features() capability.Features {
 	if !supportsMarkdownFilter(c.cfg.Model) {
 		markdown = capability.Unsupported
 	}
+	alignment := capability.Unknown
+	if documentedAlignmentModel(c.cfg.Model) {
+		alignment = capability.Supported
+	}
+	instruction := instructionStatus(c.cfg.Model)
 	return capability.Features{
 		tts.FeatureSpeed: {Status: capability.Supported, Parameters: []capability.Parameter{{Field: "Options.Speed", Kind: capability.Number, Unit: "multiplier", Range: &capability.NumericRange{Min: minMultiplier, Max: maxMultiplier}}}},
 		tts.FeatureVolume: {Status: capability.Supported, Parameters: []capability.Parameter{{Field: "Options.Provider.Volume", Kind: capability.Integer, Unit: "native", Range: &capability.NumericRange{Min: minVolume, Max: maxVolume}}}},
 		tts.FeaturePitch: {Status: capability.Supported, Parameters: []capability.Parameter{{Field: "Options.Provider.Pitch", Kind: capability.Number, Unit: "multiplier", Range: &capability.NumericRange{Min: minMultiplier, Max: maxMultiplier}}}},
-		tts.FeatureEmotion: {Status: capability.Unknown, Parameters: []capability.Parameter{{Field: "Options.Instruction", Kind: capability.String}}, Notes: "Model/voice dependent."},
-		tts.FeatureInstruction: {Status: capability.Unknown, Parameters: []capability.Parameter{{Field: "Options.Instruction", Kind: capability.String}}, Notes: "Model/voice dependent."},
-		tts.FeatureAlignment: {Status: capability.Unknown, Parameters: []capability.Parameter{{Field: "Options.Provider.WordTimestampEnabled", Kind: capability.Bool}}, Notes: "Use RecvEvent or SynthesizeDetailed; not audio-only Synthesize."},
+		tts.FeatureEmotion: {Status: instruction, Parameters: []capability.Parameter{{Field: "Options.Instruction", Kind: capability.String}}, Notes: "Voice-dependent; 100 weighted characters, Han counts twice. V3 Plus supports eligible system voices only; V3 Flash also supports cloned/designed voices; V3.5 supports cloned/designed voices. System voices may require fixed instructions."},
+		tts.FeatureInstruction: {Status: instruction, Parameters: []capability.Parameter{{Field: "Options.Instruction", Kind: capability.String}}, Notes: "Voice-dependent; 100 weighted characters, Han counts twice. V3 Plus supports eligible system voices only; V3 Flash also supports cloned/designed voices; V3.5 supports cloned/designed voices. System voices may require fixed instructions."},
+		tts.FeatureAlignment: {Status: alignment, Parameters: []capability.Parameter{{Field: "Options.Provider.WordTimestampEnabled", Kind: capability.Bool}}, Notes: "Eligible voices only. Use RecvEvent or SynthesizeDetailed; not audio-only Synthesize."},
 		tts.FeaturePronunciation: {Status: capability.Unsupported},
 		tts.FeatureMarkdownFilter: {Status: markdown, Parameters: []capability.Parameter{{Field: "Options.Provider.EnableMarkdownFilter", Kind: capability.Bool}}, Notes: "v2 rejected by SDK; other models need service confirmation."},
 		tts.FeatureTextNormalization: {Status: capability.Unsupported},
