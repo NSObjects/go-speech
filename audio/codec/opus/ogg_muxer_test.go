@@ -125,19 +125,19 @@ func TestPacketDurationAndFraming(t *testing.T) {
 		p    []byte
 		want uint32
 	}{
-		{[]byte{0x00}, 480},                                      // 10ms SILK
-		{[]byte{0x08}, 960},                                      // 20ms SILK
-		{[]byte{0x18}, 2880},                                     // 60ms SILK
-		{[]byte{0x60}, 480},                                      // hybrid 10ms
-		{[]byte{0x68}, 960},                                      // hybrid 20ms
-		{[]byte{0x80}, 120},                                      // CELT 2.5ms
-		{[]byte{0x88}, 240},                                      // CELT 5ms
-		{[]byte{0x90}, 480},                                      // CELT 10ms
-		{[]byte{0x98}, 960},                                      // CELT 20ms
-		{[]byte{0x99, 0xaa, 0xbb}, 1920},                         // 2 frames CBR
-		{[]byte{0x9a, 0x01, 0xaa, 0xbb}, 1920},                   // 2 frames VBR
-		{[]byte{0x9b, 0x03, 0xaa, 0xbb, 0xcc}, 2880},             // 3 CBR
-		{[]byte{0x9b, 0x83, 0x01, 0xaa, 0x01, 0xbb, 0xcc}, 2880}, // 3 VBR
+		{[]byte{0x00}, 480},                          // 10ms SILK
+		{[]byte{0x08}, 960},                          // 20ms SILK
+		{[]byte{0x18}, 2880},                         // 60ms SILK
+		{[]byte{0x60}, 480},                          // hybrid 10ms
+		{[]byte{0x68}, 960},                          // hybrid 20ms
+		{[]byte{0x80}, 120},                          // CELT 2.5ms
+		{[]byte{0x88}, 240},                          // CELT 5ms
+		{[]byte{0x90}, 480},                          // CELT 10ms
+		{[]byte{0x98}, 960},                          // CELT 20ms
+		{[]byte{0x99, 0xaa, 0xbb}, 1920},             // 2 frames CBR
+		{[]byte{0x9a, 0x01, 0xaa, 0xbb}, 1920},       // 2 frames VBR
+		{[]byte{0x9b, 0x03, 0xaa, 0xbb, 0xcc}, 2880}, // 3 CBR
+		{[]byte{0x9b, 0x83, 0x01, 0x02, 0xaa, 0xbb, 0xcc, 0xdd}, 2880}, // 3 VBR
 	} {
 		got, err := packetSamples48k(tc.p)
 		if err != nil || got != tc.want {

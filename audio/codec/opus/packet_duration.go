@@ -93,18 +93,21 @@ func packetSamples48k(packet []byte) (uint32, error) {
 				return invalid("invalid CBR frame lengths")
 			}
 		} else {
+			// RFC 6716 section 3.2.5 puts the entire length table before
+			// any frame data. Track payload separately from the header cursor.
+			payload := end - cursor
 			for i := 0; i < count-1; i++ {
 				size, consumed, ok := frameLength(packet[cursor:end])
 				if !ok {
 					return invalid("invalid VBR length header")
 				}
 				cursor += consumed
-				if size > 1275 || size > end-cursor {
+				payload -= consumed + size
+				if size > 1275 || payload < 0 {
 					return invalid("invalid VBR frame size")
 				}
-				cursor += size
 			}
-			if end-cursor > 1275 {
+			if payload > 1275 {
 				return invalid("last VBR frame exceeds limit")
 			}
 		}
